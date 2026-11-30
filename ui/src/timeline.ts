@@ -3,7 +3,7 @@ import { automationRows } from './automation';
 import { drag, el, iconButton } from './dom';
 import { icon } from './icons';
 import { scrub, seek } from './playhead';
-import { addDrums, addTrack, trackHeader } from './trackHeader';
+import { addAudio, addDrums, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
 import { redraw, selectClip, snapped, trackColor, view } from './view';
 
@@ -76,12 +76,33 @@ function preview(clip: Clip) {
   return box;
 }
 
+// The loudness picture of a sound file clip, one line per pixel.
+function waveform(clip: Clip) {
+  const { peaks, from, to, error } = clip.audio!;
+  if (error) return el('div', { className: 'preview error', textContent: error });
+
+  const box = el('div', { className: 'preview' });
+  const canvas = el('canvas', { width: Math.max(1, Math.round(clip.length * view.pxPerBeat)), height: 40 });
+  const paint = canvas.getContext('2d')!;
+  paint.fillStyle = '#000a';
+
+  for (let x = 0; x < canvas.width; x++) {
+    const first = Math.floor((from + (to - from) * x / canvas.width) * peaks.length);
+    const last = Math.max(first + 1, Math.floor((from + (to - from) * (x + 1) / canvas.width) * peaks.length));
+    const level = Math.max(...peaks.slice(first, last), 0) * canvas.height / 100;
+    paint.fillRect(x, (canvas.height - level) / 2, 1, Math.max(1, level));
+  }
+
+  box.append(canvas);
+  return box;
+}
+
 function clipBox(clip: Clip, track: Track) {
   const { pxPerBeat } = view;
   const node = el('div', {
     className: 'clip' + (view.clipId === clip.id ? ' selected' : ''),
     style: `left:${clip.start * pxPerBeat}px;width:${clip.length * pxPerBeat}px`,
-  }, el('span', { textContent: clip.name }), preview(clip), el('div', { className: 'handle' }));
+  }, el('span', { textContent: clip.name }), clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }));
 
   node.onpointerdown = e => {
     e.stopPropagation();
@@ -124,6 +145,7 @@ function clipBox(clip: Clip, track: Track) {
 
   node.ondblclick = e => {
     e.stopPropagation();
+    if (clip.audio) return;     // nothing to edit inside a sound file yet
     view.panel = 'roll';
     redraw();
   };
@@ -152,6 +174,7 @@ function lane(track: Track, width: number) {
     }
   };
   node.ondblclick = e => {
+    if (track.audio) return;    // audio tracks get their clips from File > Import audio
     send('addClip', { track: track.id, start: Math.floor(beatAt(e) / bar) * bar, length: 2 * bar });
   };
   return node;
@@ -178,7 +201,7 @@ export function timeline() {
       for (const row of rows) row.style.setProperty('--track', trackColor(i));
       return rows;
     }),
-    el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addDrums())),
+    el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addDrums(), addAudio())),
     el('div', { id: 'playhead' }),
   );
   node.onwheel = e => {

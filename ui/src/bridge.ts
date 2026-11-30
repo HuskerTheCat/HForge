@@ -1,5 +1,5 @@
 import { getNativeFunction } from 'juce-bridge';
-import type { SongState, TransportState } from './types';
+import type { SavedSong, SongState, TransportState } from './types';
 
 const native = getNativeFunction('command');
 
@@ -17,7 +17,7 @@ export function preview(track: string, pitches: number[]) {
   previewNotes(track, pitches.map(pitch => ({ pitch, start: 0, length: 1, velocity: 100 })));
 }
 
-type Events = { state: SongState; transport: TransportState; error: string };
+type Events = { state: SongState; transport: TransportState; error: string; songs: SavedSong[] };
 
 export function listen<K extends keyof Events>(event: K, handler: (value: Events[K]) => void) {
   (window as any).__JUCE__.backend.addEventListener(event, handler);

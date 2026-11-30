@@ -7,6 +7,12 @@
 
 using Browser = juce::WebBrowserComponent;
 
+// where songs get saved, the home screen lists what's in here
+static juce::File songsFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("HForge");
+}
+
 MainView::MainView() : browser (browserOptions())
 {
     addAndMakeVisible (browser);
@@ -92,6 +98,27 @@ void MainView::sendState()
     browser.emitEventIfBrowserIsVisible ("state", state);
 }
 
+void MainView::sendSongs()
+{
+    auto files = songsFolder().findChildFiles (juce::File::findFiles, true, "*.hforge");
+    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+    {
+        return a.getLastModificationTime() > b.getLastModificationTime();
+    });
+
+    juce::Array<juce::var> songs;
+    for (const auto& file : files)
+    {
+        auto entry = new juce::DynamicObject();
+        entry->setProperty ("name", file.getFileNameWithoutExtension());
+        entry->setProperty ("path", file.getFullPathName());
+        entry->setProperty ("changed", file.getLastModificationTime().toMilliseconds());
+        songs.add (juce::var (entry));
+    }
+
+    browser.emitEventIfBrowserIsVisible ("songs", songs);
+}
+
 void MainView::timerCallback()
 {
     browser.emitEventIfBrowserIsVisible ("transport", hforge::transportState (song));
@@ -102,6 +129,9 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "ready")          return;     // the state gets sent after every command
     if (command == "newSong")        return ifSafeToDiscard ([this] { song.createNew(); });
     if (command == "save")           return save ([] {});
+    if (command == "listSongs")      return sendSongs();
+    if (command == "openSong")
+        return ifSafeToDiscard ([this, path = args["path"].toString()] { song.open (juce::File (path)); });
     if (command == "audioSettings")  return showAudioSettings();
     if (command == "openInstruments") return (void) hforge::instrumentsFolder().startAsProcess();
 
@@ -135,6 +165,15 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "importMidi")
         return chooseFile ("Import MIDI", "*.mid;*.midi", false, [this] (juce::File f) { song.importMidi (f); });
 
+    // args say which track and where, the picked file gets added to them
+    if (command == "importAudio")
+        return chooseFile ("Import audio", "*.wav;*.mp3", false, [this, args] (juce::File f)
+        {
+            auto withFile = args.clone();
+            withFile.getDynamicObject()->setProperty ("file", f.getFullPathName());
+            hforge::runCommand (song, "importAudio", withFile);
+        });
+
     if (command == "exportWav")
         return chooseFile ("Export WAV", "*.wav", true,
                            [this] (juce::File f) { song.exportWav (f.withFileExtension ("wav")); });
@@ -149,8 +188,13 @@ void MainView::chooseFile (const juce::String& title, const juce::String& patter
     const int flags = Flags::canSelectFiles
                         | (saving ? Flags::saveMode | Flags::warnAboutOverwriting : Flags::openMode);
 
-    chooser = std::make_unique<juce::FileChooser> (title, juce::File::getSpecialLocation (juce::File::userMusicDirectory),
-                                                   pattern);
+    // song files start in the songs folder so they show up on the home screen
+    const auto songFile = pattern == "*.hforge";
+    if (songFile)
+        songsFolder().createDirectory();
+
+    const auto folder = songFile ? songsFolder() : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+    chooser = std::make_unique<juce::FileChooser> (title, folder, pattern);
     chooser->launchAsync (flags, [this, use] (const juce::FileChooser& c)
     {
         if (const auto file = c.getResult(); file != juce::File())

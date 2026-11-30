@@ -1,10 +1,12 @@
 // Things that only matter to the screen. The song itself lives in the engine.
-import type { Clip, SongState, Track } from './types';
+import type { Clip, SavedSong, SongState, Track } from './types';
 
 export type Panel = '' | 'instrument' | 'chords' | 'effects' | 'roll';
 
 export const view = {
   song: undefined as unknown as SongState,
+  home: true,                 // showing the song picker instead of the editor
+  songs: [] as SavedSong[],   // what the song picker lists
   pxPerBeat: 16,
   snap: true,
   snapSize: 0.25,             // beats, used in the piano roll
@@ -21,6 +23,8 @@ export const view = {
   minor: false,
   chordStyle: 'Full Chord',
   search: '',                 // instrument search box
+  family: '',                 // instrument category picked on the left
+  effectSearch: '',           // effects library search box
   lanesOpen: new Set<string>(),              // tracks showing automation
   extraLanes: new Map<string, string[]>(),   // lanes added but with no line drawn yet
   playing: false,

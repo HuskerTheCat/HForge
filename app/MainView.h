@@ -23,6 +23,7 @@ private:
     void report (const std::function<void()>& action);   // runs it, shows any error
     void attempt (const std::function<void()>&);    // shows any error on screen
     void sendState();
+    void sendSongs();       // every song in the songs folder, newest first
     void showAudioSettings();
     void timerCallback() override;
 

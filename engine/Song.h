@@ -40,6 +40,11 @@ namespace hforge
         double endBeat() const;                 // where the last clip stops
 
         te::AudioTrack& addTrack (const juce::String& instrument);
+        te::AudioTrack& addAudioTrack();        // no instrument, it plays sound files
+
+        // Copies the file into the song's audio folder and puts it on the track.
+        // The song has to be saved first so there's a folder to copy into.
+        void importAudio (te::AudioTrack&, const juce::File&, double startBeat);
 
         // plays notes in time without the song running, so you can hear what you're clicking
         void preview (te::AudioTrack&, const std::vector<PreviewNote>&);

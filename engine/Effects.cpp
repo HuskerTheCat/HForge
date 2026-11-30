@@ -190,15 +190,30 @@ void setEffectValue (te::Plugin& plugin, const juce::String& setting, float valu
     throw std::runtime_error (("No setting called " + setting).toStdString());
 }
 
-// goes after the effects already there, before the track's volume
-void addEffect (te::AudioTrack& track, const juce::String& type)
+// the effect at this spot in the chain, or the track's volume when the spot is the end.
+// skip leaves out an effect that's being moved
+static te::Plugin& effectAt (te::AudioTrack& track, int index, te::Plugin* skip)
 {
-    const auto beforeVolume = [&] { return track.pluginList.indexOf (track.getVolumePlugin()); };
+    juce::Array<te::Plugin*> effects;
+    for (auto plugin : track.pluginList)
+        if (plugin != skip && isEffect (*plugin))
+            effects.add (plugin);
+
+    if (index < 0 || index > effects.size())
+        throw std::runtime_error ("There's no spot " + std::to_string (index) + " in the effects");
+
+    return index < effects.size() ? *effects[index] : *track.getVolumePlugin();
+}
+
+// index is the spot in the chain, 0 is first
+void addEffect (te::AudioTrack& track, const juce::String& type, int index)
+{
+    const int spot = track.pluginList.indexOf (&effectAt (track, index, nullptr));
 
     if (isPluginId (type))
     {
         auto plugin = createPlugin (track.edit, type);
-        track.pluginList.insertPlugin (plugin, beforeVolume(), nullptr);
+        track.pluginList.insertPlugin (plugin, spot, nullptr);
         return;
     }
 
@@ -212,7 +227,7 @@ void addEffect (te::AudioTrack& track, const juce::String& type)
         if (plugin == nullptr)
             break;
 
-        track.pluginList.insertPlugin (plugin, beforeVolume(), nullptr);
+        track.pluginList.insertPlugin (plugin, spot, nullptr);
 
         for (auto& s : t.settings)
             setEffectValue (*plugin, s.id.toString(), s.start);
@@ -221,5 +236,20 @@ void addEffect (te::AudioTrack& track, const juce::String& type)
     }
 
     throw std::runtime_error (("Couldn't add the effect " + type).toStdString());
+}
+
+// index is where it ends up in the chain, 0 is first
+void moveEffect (te::Plugin& effect, int index)
+{
+    auto track = dynamic_cast<te::AudioTrack*> (effect.getOwnerTrack());
+    if (track == nullptr)
+        throw std::runtime_error ("That effect isn't on a track");
+
+    auto& before = effectAt (*track, index, &effect);
+    auto parent = effect.state.getParent();
+    const int from = parent.indexOf (effect.state);
+    const int to = parent.indexOf (before.state);
+    parent.moveChild (from, from < to ? to - 1 : to, &track->edit.getUndoManager());
+    track->edit.restartPlayback();    // the engine doesn't notice a reorder by itself
 }
 }

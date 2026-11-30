@@ -6,7 +6,11 @@ export interface Clip {
   start: number; length: number; offset: number;
   loop: number;               // 0 = not looping
   notes: Note[];
+  audio?: Waveform;           // set on clips made from a sound file
 }
+
+// peaks run 0 to 100 along the whole file, from and to (0 to 1) say which part the clip plays
+export interface Waveform { peaks: number[]; from: number; to: number; error: string }
 
 export interface EffectSetting { id: string; name: string; min: number; max: number; value: number; format: string }
 export interface Effect {
@@ -21,6 +25,7 @@ export interface Line { key: string; enabled: boolean; points: Point[] }
 
 export interface Track {
   id: string; name: string; instrument: string;
+  audio: boolean;                    // plays sound files, no instrument
   mute: boolean; solo: boolean; volume: number; pan: number;
   plugin: string; error: string;     // plugin is set when the instrument is a VST3
   effects: Effect[];
@@ -41,3 +46,6 @@ export interface SongState {
 }
 
 export interface TransportState { playing: boolean; seconds: number; beat: number }
+
+// a .hforge file in Music\HForge, changed is in milliseconds since 1970
+export interface SavedSong { name: string; path: string; changed: number }

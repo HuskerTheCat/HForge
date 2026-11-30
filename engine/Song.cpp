@@ -109,6 +109,7 @@ void Song::replaceEdit (std::unique_ptr<te::Edit> next, const juce::File& file)
 
     current = std::move (next);
     songFile = file;
+    current->editFileRetriever = [this] { return songFile; };     // so audio paths stay relative to the song
     current->getUndoManager().clearUndoHistory();
     current->getTransport().ensureContextAllocated();
     unsaved = false;
@@ -179,6 +180,51 @@ te::AudioTrack& Song::addTrack (const juce::String& instrument)
     addInstrument (*track, instrument);
     track->setName (name);
     return *track;
+}
+
+te::AudioTrack& Song::addAudioTrack()
+{
+    auto track = current->insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (*current), nullptr);
+
+    if (track == nullptr)
+        fail ("Couldn't add a track");
+
+    track->setName ("Audio");
+    return *track;
+}
+
+void Song::importAudio (te::AudioTrack& track, const juce::File& source, double startBeat)
+{
+    if (songFile == juce::File())
+        fail ("Save the song first, then import audio");
+
+    if (instrumentPlugin (track) != nullptr)
+        fail ("That track plays notes. Pick an audio track");
+
+    std::unique_ptr<juce::AudioFormatReader> reader (
+        engine.getAudioFileFormatManager().readFormatManager.createReaderFor (source));
+
+    if (reader == nullptr || reader->lengthInSamples == 0)
+        fail ("Can't read " + source.getFileName());
+
+    auto folder = songFile.getParentDirectory().getChildFile ("audio");
+    auto copy = source;
+
+    if (source.getParentDirectory() != folder)
+    {
+        folder.createDirectory();
+        copy = folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
+
+        if (! source.copyFileTo (copy))
+            fail ("Couldn't copy " + source.getFileName() + " into the song folder");
+    }
+
+    const auto start = current->tempoSequence.toTime (te::BeatPosition::fromBeats (startBeat));
+    const auto length = te::TimeDuration::fromSeconds ((double) reader->lengthInSamples / reader->sampleRate);
+
+    if (te::insertWaveClip (track, copy.getFileNameWithoutExtension(), copy, { .time = { start, length } },
+                            te::DeleteExistingClips::no) == nullptr)
+        fail ("Couldn't add the clip");
 }
 
 double Song::endBeat() const

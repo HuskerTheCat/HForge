@@ -1,25 +1,37 @@
 import { preview, send } from './bridge';
 import { button, el } from './dom';
 import type { Instrument } from './types';
-import { selectedTrack, view } from './view';
+import { redraw, selectedTrack, view } from './view';
 
 // the standard order every .sf2 "General MIDI" set follows, 8 sounds each
 const FAMILIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass',
   'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth effects', 'World', 'Percussion', 'Sound effects'];
 
-function groupName(i: Instrument) {
+function family(i: Instrument) {
   if (i.font === 'VST3') return 'VST3 plugins';
-  const group = i.bank === 128 ? 'Drum kits' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
-  return `${group}  —  ${i.font.replace(/\.sf2$/i, '')}`;
+  return i.bank === 128 ? 'Drum kits' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
 }
 
 export function instrumentPicker() {
   const track = selectedTrack();
   if (!track) return el('p', { textContent: 'Pick a track first.' });
 
+  // only say which .sf2 a sound is from when there's more than one
+  const fonts = new Set(view.song.instruments.filter(i => i.font !== 'VST3').map(i => i.font));
+  const groupName = (i: Instrument) =>
+    fonts.size > 1 && i.font !== 'VST3' ? `${family(i)} · ${i.font.replace(/\.sf2$/i, '')}` : family(i);
+
   const groups = new Map<string, Instrument[]>();
   for (const i of view.song.instruments)
     groups.set(groupName(i), [...(groups.get(groupName(i)) ?? []), i]);
+
+  // open on the picked category, else the one the track's sound is in
+  const current = view.song.instruments.find(i => i.id === track.instrument);
+  const open = groups.has(view.family) ? view.family : current ? groupName(current) : [...groups.keys()][0];
+
+  const categories = el('div', { className: 'categories' }, ...[...groups.keys()].map(name =>
+    button(name, () => { view.family = name; view.search = ''; redraw(); },
+      { className: name === open ? 'on' : '' })));
 
   const list = el('div', { id: 'instrument-list' }, ...[...groups].map(([name, items]) =>
     el('div', { className: 'family' }, el('h4', { textContent: name }),
@@ -28,32 +40,37 @@ export function instrumentPicker() {
         preview(track.id, i.bank === 128 ? [36, 42] : [60, 64, 67]);
       }, { className: track.instrument === i.id ? 'on' : '' }))))));
 
-  const search = el('input', { type: 'text', placeholder: 'Search sounds…', value: view.search });
+  const picker = el('div', { className: 'picker' });
+  const search = el('input', { type: 'text', placeholder: 'Search all sounds…', value: view.search });
   // hide things in place so the box keeps focus while you type
   const filter = () => {
-    const want = view.search.toLowerCase();
+    const want = view.search.trim().toLowerCase();
+    picker.classList.toggle('searching', want !== '');
     for (const family of list.querySelectorAll<HTMLElement>('.family')) {
-      const whole = family.querySelector('h4')!.textContent!.toLowerCase().includes(want);
+      const name = family.querySelector('h4')!.textContent!;
+      const whole = want !== '' && name.toLowerCase().includes(want);
       let any = false;
       for (const b of family.querySelectorAll('button')) {
-        b.hidden = !whole && !b.textContent!.toLowerCase().includes(want);
+        b.hidden = want !== '' && !whole && !b.textContent!.toLowerCase().includes(want);
         any ||= !b.hidden;
       }
-      family.hidden = !any;
+      family.hidden = want === '' ? name !== open : !any;
     }
   };
   search.oninput = () => { view.search = search.value; filter(); };
   filter();
 
-  return el('div', { className: 'picker' },
+  picker.append(
     el('div', { className: 'row' },
       search,
-      button('Open instruments folder', () => send('openInstruments'),
-        { title: 'Drop .sf2 files in there, then restart HForge' }),
-      button('Scan for plugins', () => send('scanPlugins'), { title: 'Look for VST3 plugins' }),
-      button('Plugins folder', () => send('openPluginsFolder'), { title: 'Drop .vst3 files in there, then scan' }),
       ...(track.plugin
         ? [button('Open plugin window', () => send('openPlugin', { plugin: track.plugin }), { className: 'accent' })]
-        : [])),
-    list);
+        : []),
+      button('Open instruments folder', () => send('openInstruments'),
+        { className: 'quiet', title: 'Drop .sf2 files in there, then restart HForge' }),
+      button('Scan for plugins', () => send('scanPlugins'), { className: 'quiet', title: 'Look for VST3 plugins' }),
+      button('Plugins folder', () => send('openPluginsFolder'),
+        { className: 'quiet', title: 'Drop .vst3 files in there, then scan' })),
+    el('div', { className: 'picker-body' }, categories, list));
+  return picker;
 }

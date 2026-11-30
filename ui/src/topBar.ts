@@ -14,12 +14,14 @@ export function topBar() {
   const { song } = view;
   return el('header', {},
     el('strong', { className: 'logo', textContent: 'HForge' }),
+    button('Home', () => { view.home = true; send('listSongs'); }),
     menu('File', [
       ['New', () => send('newSong')],
       ['Open…', () => send('open')],
       ['Save  (Ctrl+S)', () => send('save')],
       ['Save as…', () => send('saveAs')],
       ['Import MIDI…', () => send('importMidi')],
+      ['Import audio…', () => send('importAudio', { track: view.trackId, start: view.beat })],
       ['Export WAV…', () => send('exportWav')],
     ]),
     menu('Edit', [

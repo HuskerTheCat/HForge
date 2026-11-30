@@ -1,5 +1,6 @@
 import { listen, send } from './bridge';
 import { el } from './dom';
+import { home } from './home';
 import { panel } from './panel';
 import { homeScroll } from './pianoRoll';
 import { drawPlayhead, follow } from './playhead';
@@ -29,6 +30,8 @@ function restore(id: string, to: { x: number; y: number }) {
 
 // Rebuilds the whole screen but keeps scroll positions.
 function draw() {
+  if (view.home) { root.replaceChildren(home()); return; }
+
   const timelineAt = scrollOf('timeline'), rollAt = scrollOf('roll-scroll'), listAt = scrollOf('instrument-list');
   const effectsAt = scrollOf('effects');
   const toolsAt = document.querySelector('.roll-tools')?.scrollTop ?? 0;
@@ -56,8 +59,9 @@ listen('state', song => {
   view.song = song;
   if (pickNewTrack && song.tracks.length) {
     newTrackPicked();
-    view.trackId = song.tracks[song.tracks.length - 1].id;
-    view.panel = 'instrument';
+    const added = song.tracks[song.tracks.length - 1];
+    view.trackId = added.id;
+    if (!added.audio) view.panel = 'instrument';
   }
   draw();
 });
@@ -73,9 +77,12 @@ listen('transport', t => {
   drawPlayhead();
 });
 
+listen('songs', songs => { view.songs = songs; draw(); });
+
 listen('error', message => { banner.textContent = `${message}  (click to close)`; banner.hidden = false; });
 
-window.addEventListener('keydown', onKey);
+window.addEventListener('keydown', e => { if (!view.home) onKey(e); });   // no editing keys on the song picker
 
 onRedraw(draw);
 send('ready');
+send('listSongs');

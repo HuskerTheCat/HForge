@@ -17,6 +17,11 @@ function adder(label: string, instrument: Instrument | undefined) {
 
 export const addTrack = () => adder('+ Add track', view.song.instruments[0]);
 
+export const addAudio = () => button('+ Add audio', () => {
+  pickNewTrack = true;
+  send('addAudioTrack');
+}, { className: 'add-track' });
+
 // the standard kit is number 0 in the drum bank
 export const addDrums = () => adder('+ Add drums', view.song.instruments.find(i => i.bank === 128 && i.number === 0));
 
@@ -32,7 +37,7 @@ function moreMenu(track: Track) {
   return el('div', { className: 'menu more' },
     iconButton(icon('more'), 'Track menu', () => {}),
     el('div', { className: 'menu-items' },
-      item('Change instrument', () => open(track, 'instrument')),
+      ...(track.audio ? [] : [item('Change instrument', () => open(track, 'instrument'))]),
       item('Effects', () => open(track, 'effects')),
       item('Delete track', () => send('removeTrack', { track: track.id }))));
 }
@@ -40,9 +45,10 @@ function moreMenu(track: Track) {
 export function trackHeader(track: Track) {
   const set = (change: object) => send('setTrack', { track: track.id, ...change });
   const sound = view.song.instruments.find(i => i.id === track.instrument);
-  const broken = !sound || !!track.error;
+  const broken = !track.audio && (!sound || !!track.error);
 
-  const name = el('input', { className: 'track-name', value: track.name, title: sound?.name ?? 'Instrument missing' });
+  const name = el('input', { className: 'track-name', value: track.name,
+    title: track.audio ? 'Audio track' : sound?.name ?? 'Instrument missing' });
   name.onchange = () => set({ name: name.value });
 
   const toggle = (picture: Parameters<typeof icon>[0], title: string, on: boolean, run: () => void) =>
@@ -53,8 +59,9 @@ export function trackHeader(track: Track) {
     redraw();
   };
 
-  const badge = iconButton(icon(track.plugin ? 'plug' : isDrums(track) ? 'drum' : 'keys'),
-    broken ? track.error || 'Instrument missing' : sound.name, () => open(track, 'instrument'),
+  const badge = iconButton(icon(track.audio ? 'solo' : track.plugin ? 'plug' : isDrums(track) ? 'drum' : 'keys'),
+    track.audio ? 'Audio track' : broken ? track.error || 'Instrument missing' : sound!.name,
+    () => open(track, track.audio ? 'effects' : 'instrument'),
     { className: 'badge' + (broken ? ' broken' : '') });
 
   const header = el('div', { className: 'track-header' + (view.trackId === track.id ? ' selected' : '') },

@@ -1,4 +1,5 @@
-// The effects rack for the selected track. Sound runs through the cards left to right.
+// The effects tab: the track's chain on the left (sound runs through it left to right)
+// and the library on the right. Drag from the library into the chain, or drag cards to reorder.
 import { send } from './bridge';
 import { button, el, slider } from './dom';
 import type { Effect, EffectSetting, Track } from './types';
@@ -30,30 +31,86 @@ function body(effect: Effect) {
 }
 
 function card(effect: Effect) {
-  return el('div', { className: 'effect' + (effect.enabled ? '' : ' off') },
+  const node = el('div', { className: 'effect' + (effect.enabled ? '' : ' off') });
+  // only the title drags, so the sliders still work
+  const title = el('b', { textContent: effect.name, draggable: true, title: 'Drag to move' });
+  title.ondragstart = e => {
+    e.dataTransfer!.setData('text/plain', `move:${effect.id}`);
+    e.dataTransfer!.setDragImage(node, 20, 20);
+  };
+  node.append(
     el('div', { className: 'row' },
       button(effect.enabled ? 'On' : 'Off', () => send('setEffect', { effect: effect.id, enabled: !effect.enabled }),
         { className: effect.enabled ? 'on' : '' }),
-      el('b', { textContent: effect.name }),
+      title,
       button('✕', () => send('removeEffect', { effect: effect.id }), { title: 'Remove effect' })),
     ...body(effect));
+  return node;
 }
 
-function adder(track: Track) {
+// where in the chain a drop at x lands, counting only effect cards
+function dropIndex(chain: HTMLElement, x: number) {
+  const cards = [...chain.querySelectorAll<HTMLElement>('.effect')];
+  const at = cards.findIndex(c => { const r = c.getBoundingClientRect(); return x < r.left + r.width / 2; });
+  return at === -1 ? cards.length : at;
+}
+
+function chainRow(track: Track) {
+  const end = el('div', { className: 'drop-here', textContent: 'Drag an effect here' });
+  const chain = el('div', { className: 'chain' }, ...track.effects.map(card), end);
+
+  const mark = (index: number) => {
+    const slots = [...chain.querySelectorAll<HTMLElement>('.effect'), end];
+    slots.forEach((s, i) => s.classList.toggle('drop-before', i === index));
+  };
+  chain.ondragover = e => { e.preventDefault(); mark(dropIndex(chain, e.clientX)); };
+  chain.ondragleave = e => { if (!chain.contains(e.relatedTarget as Node)) mark(-1); };
+  chain.ondrop = e => {
+    e.preventDefault();
+    mark(-1);
+    const index = dropIndex(chain, e.clientX);
+    const [kind, what] = e.dataTransfer!.getData('text/plain').split(/:(.*)/s);
+    if (kind === 'add') send('addEffect', { track: track.id, type: what, index });
+    if (kind === 'move') {
+      const from = track.effects.findIndex(f => f.id === what);
+      const to = index > from ? index - 1 : index;   // it leaves its old spot first
+      if (to !== from) send('moveEffect', { effect: what, index: to });
+    }
+  };
+  return chain;
+}
+
+function library() {
   const types = view.song.effectTypes;
-  const groups = [...new Set(types.map(t => t.group))].map(group =>
-    el('optgroup', { label: group },
-      ...types.filter(t => t.group === group).map(t => el('option', { textContent: t.name, value: t.type }))));
-  const select = el('select', {}, el('option', { textContent: '+ Add effect', value: '' }), ...groups);
-  select.onchange = () => send('addEffect', { track: track.id, type: select.value });
-  return select;
+  const list = el('div', { className: 'library-list' }, ...[...new Set(types.map(t => t.group))].map(group =>
+    el('div', { className: 'family' }, el('h4', { textContent: group }),
+      ...types.filter(t => t.group === group).map(t => {
+        const item = el('div', { className: 'library-item', textContent: t.name, draggable: true });
+        item.ondragstart = e => e.dataTransfer!.setData('text/plain', `add:${t.type}`);
+        return item;
+      }))));
+
+  const search = el('input', { type: 'text', placeholder: 'Search effects…', value: view.effectSearch });
+  // hide things in place so the box keeps focus while you type
+  const filter = () => {
+    const want = view.effectSearch.trim().toLowerCase();
+    for (const family of list.querySelectorAll<HTMLElement>('.family')) {
+      let any = false;
+      for (const item of family.querySelectorAll<HTMLElement>('.library-item')) {
+        item.hidden = !item.textContent!.toLowerCase().includes(want);
+        any ||= !item.hidden;
+      }
+      family.hidden = !any;
+    }
+  };
+  search.oninput = () => { view.effectSearch = search.value; filter(); };
+  filter();
+
+  return el('aside', { className: 'library' }, el('strong', { textContent: 'Effects library' }), search, list);
 }
 
 export function effectsRack() {
   const track = selectedTrack();
   if (!track) return el('p', { textContent: 'Pick a track first.' });
-
-  return el('div', { id: 'effects' },
-    el('div', { className: 'row' }, adder(track), el('span', { className: 'hint', textContent: `on ${track.name}` })),
-    el('div', { className: 'rack' }, ...track.effects.map(card)));
+  return el('div', { id: 'effects' }, chainRow(track), library());
 }

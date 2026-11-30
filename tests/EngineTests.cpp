@@ -317,7 +317,7 @@ int main()
     for (int i = 0; i < songState (song)["effectTypes"].size(); ++i)
     {
         const auto type = songState (song)["effectTypes"][i]["type"].toString();
-        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"" + type + "\"}");
+        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"" + type + "\",\"index\":0}");
         const auto fx = q (effects()[0]["id"]);
 
         if (effects()[0]["name"] == "EQ")    // flat until you move something
@@ -339,8 +339,8 @@ int main()
         check (effects().size() == 0, "remove effect");
     }
 
-    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"reverb\"}");
-    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"delay\"}");
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"reverb\",\"index\":0}");
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"delay\",\"index\":1}");
     check (effects().size() == 2 && effects()[0]["name"] == "Reverb" && effects()[1]["name"] == "Delay",
            "effects stack in the order added");
 
@@ -362,6 +362,26 @@ int main()
     run (song, "redo");
     check (effects().size() == 2, "redo brings it back");
 
+    auto names = [&]
+    {
+        juce::StringArray all;
+        for (int i = 0; i < effects().size(); ++i)
+            all.add (effects()[i]["name"].toString());
+        return all.joinIntoString (",");
+    };
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"delay\",\"index\":1}");
+    check (names() == "Reverb,Delay,Delay", "add an effect in the middle");
+    run (song, "undo");
+    run (song, "moveEffect", "{\"effect\":" + q (effects()[1]["id"]) + ",\"index\":0}");
+    check (names() == "Delay,Reverb", "move an effect to the front");
+    run (song, "moveEffect", "{\"effect\":" + q (effects()[0]["id"]) + ",\"index\":1}");
+    check (names() == "Reverb,Delay", "move it back to the end");
+    run (song, "undo");
+    check (names() == "Delay,Reverb", "undo a move");
+    run (song, "undo");
+    check (names() == "Reverb,Delay", "undo the first move");
+    check (throws ([&] { run (song, "moveEffect", "{\"effect\":" + fx + ",\"index\":5}"); }), "no spot 5");
+
     set (fx, "roomSize", 0.9);
     const auto withEffects = juce::JSON::toString (tracks (song));
     const auto sounded = render ("kept.wav");
@@ -370,7 +390,7 @@ int main()
     song.open (dir.getChildFile ("Fx/Fx.hforge"));
     check (juce::JSON::toString (tracks (song)) == withEffects && difference (sounded, render ("reopened.wav")) < 0.002f,
            "effects survive save and reopen");
-    check (throws ([&] { run (song, "addEffect", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"type\":\"volume\"}"); }),
+    check (throws ([&] { run (song, "addEffect", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"type\":\"volume\",\"index\":0}"); }),
            "only real effects can be added");
 
     // Airwindows knobs are stored by us, so check they stick
@@ -380,7 +400,7 @@ int main()
         while (effects().size() > 0)
             run (song, "removeEffect", "{\"effect\":" + q (effects()[0]["id"]) + "}");
 
-        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"airwindows_density\"}");
+        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"airwindows_density\",\"index\":0}");
         const auto aw = q (effects()[0]["id"]);
         auto drive = [&] { return effects()[0]["settings"][0]["value"]; };
         const auto soft = render ("aw.wav");
@@ -448,7 +468,7 @@ int main()
     const auto beep = render ("beep.wav");
     check (beep.getMagnitude (0, beep.getNumSamples()) > 0.05f, "VST3 instrument makes sound");
 
-    run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + "}");
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + ",\"index\":0}");
     check (effects().size() == 1 && effects()[0]["name"] == "HForgeTestGain" && (bool) effects()[0]["isPlugin"], "VST3 effect");
     const auto quieter = render ("quieter.wav");
     check (quieter.getMagnitude (0, quieter.getNumSamples()) < 0.7f * beep.getMagnitude (0, beep.getNumSamples()),
@@ -514,7 +534,7 @@ int main()
     run (song, "undo");
     check (lines().size() == 1 && difference (faded, render ("back.wav")) < 0.01f, "undo brings the line back");
 
-    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"reverb\"}");
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"reverb\",\"index\":0}");
     juce::String wetKey;
     for (int i = 0; i < tracks (song)[0]["knobs"].size(); ++i)
         if (tracks (song)[0]["knobs"][i]["name"].toString().startsWith ("Reverb: Wet"))
@@ -525,7 +545,7 @@ int main()
     check (difference (steady, render ("wetline.wav")) > 0.01f && near (effects()[0]["settings"][2]["value"], 0.33),
            "effect line changes the sound, not the slider");
 
-    run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + "}");
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + ",\"index\":1}");
     juce::String levelKey;
     for (int i = 0; i < tracks (song)[0]["knobs"].size(); ++i)
         if (tracks (song)[0]["knobs"][i]["name"].toString() == "HForgeTestGain: Level")
@@ -542,6 +562,69 @@ int main()
     check (juce::JSON::toString (lines()) == kept && rms (render ("autoopen.wav"), 0.1, 0.5) < 0.01f,
            "automation survives save and reopen");
     check (throws ([&] { draw (q ("1/bananas"), "[]"); }), "unknown knob errors");
+
+    // audio tracks and sound files
+    const auto tone = dir.getChildFile ("tone.wav");
+    {
+        juce::WavAudioFormat format;
+        std::unique_ptr<juce::AudioFormatWriter> writer (
+            format.createWriterFor (new juce::FileOutputStream (tone), 44100.0, 1, 16, {}, 0));
+        juce::AudioBuffer<float> sine (1, 44100);       // one second at half volume
+
+        for (int i = 0; i < sine.getNumSamples(); ++i)
+            sine.setSample (0, i, 0.5f * std::sin (i * 0.1f));
+
+        writer->writeFromAudioSampleBuffer (sine, 0, sine.getNumSamples());
+    }
+
+    song.createNew();
+    run (song, "addAudioTrack");
+    check (tracks (song).size() == 1 && (bool) tracks (song)[0]["audio"], "add audio track");
+
+    const auto onAudio = "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":4,\"file\":"
+                         + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}";
+    check (throws ([&] { run (song, "importAudio", onAudio); }), "importing before saving errors");
+
+    song.saveAs (dir.getChildFile ("Audio Song.hforge"));
+    run (song, "importAudio", onAudio);
+    const auto beatsInTone = (double) songState (song)["bpm"] / 60;
+    check (clips (song, 0).size() == 1 && near (clips (song, 0)[0]["start"], 4)
+             && near (clips (song, 0)[0]["length"], beatsInTone), "import puts the file at the playhead");
+    check (dir.getChildFile ("Audio Song/audio/tone.wav").existsAsFile(), "import copies the file into the song");
+
+    const auto peaks = clips (song, 0)[0]["audio"]["peaks"];
+    check (peaks.size() == 1000 && (int) peaks[500] >= 45 && (int) peaks[500] <= 50, "waveform follows the file");
+
+    const auto audioClip = q (clips (song, 0)[0]["id"]);
+    run (song, "splitClip", "{\"clip\":" + audioClip + ",\"beat\":5}");
+    check (clips (song, 0).size() == 2 && near (clips (song, 0)[1]["audio"]["from"], 0.5), "split an audio clip");
+    run (song, "undo");
+    run (song, "resizeClip", "{\"clip\":" + audioClip + ",\"length\":50}");
+    check (near (clips (song, 0)[0]["length"], beatsInTone), "audio clips can't be longer than their file");
+    run (song, "resizeClip", "{\"clip\":" + audioClip + ",\"length\":1}");
+    check (near (clips (song, 0)[0]["length"], 1) && near (clips (song, 0)[0]["audio"]["to"], 1 / beatsInTone),
+           "trimming an audio clip");
+
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    check (throws ([&] { run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
+                                                   + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}"); }),
+           "importing onto a note track errors");
+    check (throws ([&] { run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":0,\"length\":4}"); }),
+           "note clip on an audio track errors");
+    check (throws ([&] { run (song, "moveClip", "{\"clip\":" + audioClip + ",\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0}"); }),
+           "audio clip onto a note track errors");
+
+    song.exportWav (dir.getChildFile ("audio.wav"));
+    const auto heard = audio (dir.getChildFile ("audio.wav"));
+    check (heard.getMagnitude (0, heard.getNumSamples()) > 0.3f, "audio clips play in the export");
+
+    song.save();
+    const auto withAudio = juce::JSON::toString (tracks (song));
+    song.open (dir.getChildFile ("Audio Song/Audio Song.hforge"));
+    check (juce::JSON::toString (tracks (song)) == withAudio, "audio survives save and reopen");
+
+    dir.getChildFile ("Audio Song/audio/tone.wav").deleteFile();
+    check (clips (song, 0)[0]["audio"]["error"].toString().isNotEmpty(), "a missing sound file shows an error");
 
     // MIDI import
     juce::MidiFile midi;

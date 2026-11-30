@@ -46,6 +46,7 @@ file(DOWNLOAD
 add_library(hforge_engine INTERFACE)
 target_sources(hforge_engine INTERFACE
     engine/Song.cpp
+    engine/AudioPeaks.cpp
     engine/Commands.cpp
     engine/SongState.cpp
     engine/Instruments.cpp

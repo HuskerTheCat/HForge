@@ -1,4 +1,5 @@
 #include "SongState.h"
+#include "AudioPeaks.h"
 #include "Automation.h"
 #include "Effects.h"
 #include "Instruments.h"
@@ -37,6 +38,37 @@ namespace
                          { "offset", clip.getOffsetInBeats().inBeats() },
                          { "loop", clip.isLooping() ? clip.getLoopLengthBeats().inBeats() : 0.0 },
                          { "notes", notes } });
+    }
+
+    // A sound file's clip. The waveform covers the whole file, from and to say which part the clip plays (0 to 1).
+    juce::var audioClipState (te::WaveAudioClip& clip)
+    {
+        const auto position = clip.getPosition();
+        const auto fileLength = clip.getSourceLength().inSeconds();
+        juce::Array<juce::var> peaks;
+        juce::String error;
+
+        try
+        {
+            for (auto level : peaksOf (clip.edit.engine, clip.getOriginalFile()))
+                peaks.add (level);
+        }
+        catch (const std::exception& e)
+        {
+            error = e.what();
+        }
+
+        return object ({ { "id", clip.itemID.toString() },
+                         { "name", clip.getName() },
+                         { "start", clip.getStartBeat().inBeats() },
+                         { "length", clip.getLengthInBeats().inBeats() },
+                         { "offset", 0.0 },
+                         { "loop", 0.0 },
+                         { "notes", juce::Array<juce::var>() },
+                         { "audio", object ({ { "peaks", peaks },
+                                              { "from", position.getOffset().inSeconds() / fileLength },
+                                              { "to", (position.getOffset() + position.getLength()).inSeconds() / fileLength },
+                                              { "error", error } }) } });
     }
 
     // empty when it loaded fine
@@ -102,6 +134,8 @@ namespace
         for (auto clip : inOrder)
             if (auto midi = dynamic_cast<te::MidiClip*> (clip))
                 clips.add (clipState (*midi));
+            else if (auto wave = dynamic_cast<te::WaveAudioClip*> (clip))
+                clips.add (audioClipState (*wave));
 
         juce::Array<juce::var> effects, all, lines;
 
@@ -117,6 +151,7 @@ namespace
 
         return object ({ { "id", track.itemID.toString() },
                          { "name", track.getName() },
+                         { "audio", synth == nullptr },
                          { "instrument", synth != nullptr ? instrumentOf (*synth) : juce::String() },
                          { "plugin", external != nullptr ? external->itemID.toString() : juce::String() },
                          { "error", loadError (synth) },

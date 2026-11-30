@@ -16,8 +16,13 @@ function roll() {
 const content = { instrument: instrumentPicker, chords: chordsPanel, effects: effectsRack, roll };
 
 export function panel(shown: Exclude<Panel, ''>) {
+  const track = view.panel === 'roll' ? clipTrack() : selectedTrack();
+  // an audio track has no instrument, notes or chords, only effects
+  const audio = !!track?.audio;
+  const active = audio ? 'effects' : shown;
+
   const tab = (id: Panel, label: string) =>
-    button(label, () => { view.panel = id; redraw(); }, { className: view.panel === id ? 'tab on' : 'tab' });
+    button(label, () => { view.panel = id; redraw(); }, { className: active === id ? 'tab on' : 'tab' });
 
   const node = el('section', { id: 'panel', style: `height:${view.panelHeight}px` });
 
@@ -31,16 +36,16 @@ export function panel(shown: Exclude<Panel, ''>) {
     }, () => {});
   };
 
-  const track = view.panel === 'roll' ? clipTrack() : selectedTrack();
   node.append(grip,
     el('nav', {},
       iconButton(icon('close'), 'Close', () => { view.panel = ''; redraw(); }),
       el('strong', { textContent: track?.name ?? '' }),
-      tab('instrument', 'Instrument'),
-      tab('chords', 'Chords'),
-      tab('roll', isDrums(clipTrack()) ? 'Drum Grid' : 'Piano Roll'),
+      ...(audio ? [] : [
+        tab('instrument', 'Instrument'),
+        tab('chords', 'Chords'),
+        tab('roll', isDrums(clipTrack()) ? 'Drum Grid' : 'Piano Roll')]),
       tab('effects', 'Effects'),
       el('span', {})),
-    content[shown]());
+    content[active]());
   return node;
 }

@@ -41,6 +41,7 @@ namespace hforge
     bool isEffect (te::Plugin&);                // a built in one or a VST3 that isn't the instrument
     juce::String effectName (te::Plugin&);
 
-    void addEffect (te::AudioTrack&, const juce::String& type);    // throws
+    void addEffect (te::AudioTrack&, const juce::String& type, int index);    // throws
+    void moveEffect (te::Plugin&, int index);                                 // throws
     void setEffectValue (te::Plugin&, const juce::String& setting, float value);   // throws
 }

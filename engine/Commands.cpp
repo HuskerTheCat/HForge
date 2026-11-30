@@ -67,18 +67,31 @@ namespace
         std::abort();
     }
 
-    te::MidiClip& findClip (Song& song, const juce::var& args)
+    te::Clip& findClip (Song& song, const juce::var& args)
     {
         const auto id = need (args, "clip").toString();
 
         for (auto track : te::getAudioTracks (song.edit()))
             for (auto clip : track->getClips())
                 if (clip->itemID.toString() == id)
-                    if (auto midi = dynamic_cast<te::MidiClip*> (clip))
-                        return *midi;
+                    return *clip;
 
         fail ("That clip is gone");
         std::abort();
+    }
+
+    te::MidiClip& findMidiClip (Song& song, const juce::var& args)
+    {
+        if (auto midi = dynamic_cast<te::MidiClip*> (&findClip (song, args)))
+            return *midi;
+
+        fail ("That clip has no notes");
+        std::abort();
+    }
+
+    bool playsNotes (te::AudioTrack& track)
+    {
+        return instrumentPlugin (track) != nullptr;
     }
 
     te::MidiNote& findNote (te::MidiClip& clip, const juce::var& args)
@@ -108,6 +121,19 @@ namespace
     void addTrack (Song& song, const juce::var& a)
     {
         song.addTrack (need (a, "instrument").toString());
+    }
+
+    void addAudioTrack (Song& song, const juce::var&)
+    {
+        song.addAudioTrack();
+    }
+
+    void importAudio (Song& song, const juce::var& a)
+    {
+        if (need (a, "track").toString().isEmpty())
+            fail ("Click an audio track first, then import");
+
+        song.importAudio (findTrack (song, a), juce::File (need (a, "file").toString()), atLeast (a, "start", 0));
     }
 
     void removeTrack (Song& song, const juce::var& a)
@@ -144,7 +170,12 @@ namespace
 
     void addTrackEffect (Song& song, const juce::var& a)
     {
-        addEffect (findTrack (song, a), need (a, "type").toString());
+        addEffect (findTrack (song, a), need (a, "type").toString(), (int) num (a, "index"));
+    }
+
+    void moveTrackEffect (Song& song, const juce::var& a)
+    {
+        moveEffect (findEffect (song, a), (int) num (a, "index"));
     }
 
     void removeEffect (Song& song, const juce::var& a)
@@ -196,6 +227,10 @@ namespace
     void addClip (Song& song, const juce::var& a)
     {
         auto& track = findTrack (song, a);
+
+        if (! playsNotes (track))
+            fail ("Audio tracks take imported sounds, not notes");
+
         const auto range = timeRange (song.edit(), atLeast (a, "start", 0), atLeast (a, "length", shortest));
 
         if (track.insertMIDIClip (track.getName(), range, nullptr) == nullptr)
@@ -208,24 +243,35 @@ namespace
         const auto start = atLeast (a, "start", 0);
         auto& target = findTrack (song, a);
 
+        if ((dynamic_cast<te::MidiClip*> (&clip) != nullptr) != playsNotes (target))
+            fail ("Notes and audio can't share a track");
+
         if (clip.getTrack() != &target && ! clip.moveTo (target))
             fail ("Couldn't move the clip there");
 
         clip.setStart (timeAt (song.edit(), start), false, true);
     }
 
-    // Dragging a clip longer than its notes makes it loop, like Soundtrap.
+    // Dragging a note clip longer than its notes makes it loop, like Soundtrap.
+    // Audio clips just stop at the end of their file.
     void resizeClip (Song& song, const juce::var& a)
     {
         auto& clip = findClip (song, a);
         const auto length = atLeast (a, "length", shortest);
-        const auto oldLength = clip.getLengthInBeats().inBeats();
-
-        if (! clip.isLooping() && length > oldLength)
-            clip.setLoopRangeBeats ({ te::BeatPosition(), te::BeatDuration::fromBeats (oldLength) });
-
         const auto start = clip.getStartBeat().inBeats();
-        clip.setEnd (timeAt (song.edit(), start + length), true);
+        auto end = timeAt (song.edit(), start + length);
+
+        if (auto audio = dynamic_cast<te::WaveAudioClip*> (&clip))
+        {
+            const auto position = clip.getPosition();
+            end = std::min (end, position.getStart() + (audio->getSourceLength() - position.getOffset()));
+        }
+        else if (! clip.isLooping() && length > clip.getLengthInBeats().inBeats())
+        {
+            clip.setLoopRangeBeats ({ te::BeatPosition(), clip.getLengthInBeats() });
+        }
+
+        clip.setEnd (end, true);
     }
 
     void duplicateClip (Song& song, const juce::var& a)
@@ -318,12 +364,12 @@ namespace
 
     void addNotes (Song& song, const juce::var& a)
     {
-        insertNotes (findClip (song, a), a, 0, &song.edit().getUndoManager());
+        insertNotes (findMidiClip (song, a), a, 0, &song.edit().getUndoManager());
     }
 
     void setNotes (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
         std::vector<std::pair<te::MidiNote*, NoteArgs>> changes;
 
         for (auto& item : list (a, "notes"))
@@ -341,7 +387,7 @@ namespace
 
     void removeNotes (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
 
         if (list (a, "indices").isEmpty())
             return;
@@ -352,38 +398,38 @@ namespace
 
     void quantize (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
         midiTools::quantize (chosen (clip, a), atLeast (a, "grid", shortest), &song.edit().getUndoManager());
     }
 
     void humanize (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
         midiTools::humanize (chosen (clip, a), juce::Random::getSystemRandom(), &song.edit().getUndoManager());
     }
 
     void strum (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
         midiTools::strum (chosen (clip, a), (bool) need (a, "down"), &song.edit().getUndoManager());
     }
 
     void glue (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
         midiTools::glue (clip.getSequence(), chosen (clip, a), &song.edit().getUndoManager());
     }
 
     void snapToKey (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
         midiTools::snapToKey (chosen (clip, a), (int) num (a, "root"), (bool) need (a, "minor"),
                               &song.edit().getUndoManager());
     }
 
     void arpeggiate (Song& song, const juce::var& a)
     {
-        auto& clip = findClip (song, a);
+        auto& clip = findMidiClip (song, a);
         midiTools::arpeggiate (clip.getSequence(), chosen (clip, a), atLeast (a, "rate", shortest),
                                need (a, "pattern").toString(), &song.edit().getUndoManager());
     }
@@ -469,8 +515,9 @@ namespace
     }
 
     // ---- undo and transport ----
-    void undo (Song& song, const juce::var&)    { song.edit().getUndoManager().undo(); applyAllSettings (song.edit()); }
-    void redo (Song& song, const juce::var&)    { song.edit().getUndoManager().redo(); applyAllSettings (song.edit()); }
+    // restart so an effect moved back or forth is heard in its new spot
+    void undo (Song& song, const juce::var&)    { song.edit().getUndoManager().undo(); applyAllSettings (song.edit()); song.edit().restartPlayback(); }
+    void redo (Song& song, const juce::var&)    { song.edit().getUndoManager().redo(); applyAllSettings (song.edit()); song.edit().restartPlayback(); }
     void play (Song& song, const juce::var&)    { song.edit().getTransport().play (false); }
     void stop (Song& song, const juce::var&)    { song.edit().getTransport().stop (false, false); }
 
@@ -503,7 +550,9 @@ namespace
     const std::map<juce::String, Command> commands
     {
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
+        { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
         { "addEffect", { addTrackEffect } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
+        { "moveEffect", { moveTrackEffect } },
         { "openPlugin", { openPlugin } },   { "setAutomation", { setAutomation } },
         { "enableAutomation", { enableAutomation } },
         { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },
