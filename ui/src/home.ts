@@ -1,7 +1,7 @@
 // The start screen: make a new song or pick one from Music\HForge.
 import { send } from './bridge';
 import { button, el } from './dom';
-import { icon } from './icons';
+import { icon, logo } from './icons';
 import type { SavedSong } from './types';
 import { view } from './view';
 
@@ -33,7 +33,7 @@ export function home() {
 
   return el('main', { id: 'home' },
     el('div', { className: 'home-top' },
-      el('strong', { className: 'logo', textContent: 'HForge' }),
+      logo(),
       el('h1', { textContent: 'Songs' }),
       button('Open other file…', () => leave('open')),
       button('+ New song', () => leave('newSong'), { className: 'accent' })),

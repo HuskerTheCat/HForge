@@ -30,7 +30,8 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
 .group { display: flex; background: var(--raised); border-radius: 8px; }
 .group button { background: none; padding: 6px 13px; }
 .group #play.on { background: #fff; color: #1a1a1a; }
-.logo { color: var(--accent); font-size: 17px; margin-right: 12px; }
+.logo { color: var(--accent); font-size: 17px; margin-right: 12px; display: inline-flex; align-items: center; gap: 8px; }
+.logo svg { height: 18px; }
 .song-name { flex: 1; margin-left: 12px; }
 #clock { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; min-width: 76px; }
 

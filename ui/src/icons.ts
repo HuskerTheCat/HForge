@@ -31,3 +31,15 @@ export function icon(name: keyof typeof PATHS) {
     `stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
   return node;
 }
+
+// The app logo: the flame bars from the app icon, then the name.
+export function logo() {
+  const node = document.createElement('strong');
+  node.className = 'logo';
+  node.innerHTML = '<svg viewBox="36 44 184 168"><defs><linearGradient id="logo-fire" gradientUnits="userSpaceOnUse" x1="0" y1="212" x2="0" y2="48">' +
+    '<stop offset="0" stop-color="#ffd23f"/><stop offset=".45" stop-color="#ff8a1f"/><stop offset="1" stop-color="#e8401a"/></linearGradient></defs>' +
+    '<g fill="url(#logo-fire)"><rect x="36" y="116" width="24" height="96" rx="12"/><rect x="76" y="62" width="24" height="150" rx="12"/>' +
+    '<rect x="116" y="100" width="24" height="112" rx="12"/><rect x="156" y="44" width="24" height="168" rx="12"/><rect x="196" y="132" width="24" height="80" rx="12"/></g></svg>' +
+    '<span>HForge</span>';
+  return node;
+}

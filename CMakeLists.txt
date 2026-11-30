@@ -104,7 +104,8 @@ juce_add_binary_data(hforge_ui SOURCES ${UI_OUT})
 juce_add_gui_app(HForge
     PRODUCT_NAME "HForge"
     NEEDS_WEB_BROWSER TRUE
-    NEEDS_WEBVIEW2 TRUE)
+    NEEDS_WEBVIEW2 TRUE
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/hforge-icon.png")
 target_sources(HForge PRIVATE app/Main.cpp app/MainView.cpp app/PluginWindow.cpp)
 target_compile_definitions(HForge PRIVATE
     JUCE_WEB_BROWSER=1

@@ -1,6 +1,6 @@
 import { send } from './bridge';
 import { button, el, iconButton } from './dom';
-import { icon } from './icons';
+import { icon, logo } from './icons';
 import { clipActions } from './actions';
 import { view } from './view';
 
@@ -13,7 +13,7 @@ function menu(label: string, items: [string, () => void][]) {
 export function topBar() {
   const { song } = view;
   return el('header', {},
-    el('strong', { className: 'logo', textContent: 'HForge' }),
+    logo(),
     button('Home', () => { view.home = true; send('listSongs'); }),
     menu('File', [
       ['New', () => send('newSong')],
