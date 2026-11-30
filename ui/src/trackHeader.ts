@@ -1,0 +1,72 @@
+import { send } from './bridge';
+import { button, el, iconButton, knob, slider } from './dom';
+import { icon } from './icons';
+import type { Instrument, Track } from './types';
+import { isDrums, redraw, view, type Panel } from './view';
+
+// set after adding a track, so the instrument list opens on it
+export let pickNewTrack = false;
+export function newTrackPicked() { pickNewTrack = false; }
+
+function adder(label: string, instrument: Instrument | undefined) {
+  return button(label, () => {
+    pickNewTrack = true;
+    send('addTrack', { instrument: instrument!.id });
+  }, { className: 'add-track', disabled: !instrument });
+}
+
+export const addTrack = () => adder('+ Add track', view.song.instruments[0]);
+
+// the standard kit is number 0 in the drum bank
+export const addDrums = () => adder('+ Add drums', view.song.instruments.find(i => i.bank === 128 && i.number === 0));
+
+function open(track: Track, panel: Panel) {
+  view.trackId = track.id;
+  view.panel = panel;
+  redraw();
+}
+
+function moreMenu(track: Track) {
+  const item = (label: string, run: () => void) =>
+    button(label, () => { (document.activeElement as HTMLElement)?.blur(); run(); });
+  return el('div', { className: 'menu more' },
+    iconButton(icon('more'), 'Track menu', () => {}),
+    el('div', { className: 'menu-items' },
+      item('Change instrument', () => open(track, 'instrument')),
+      item('Effects', () => open(track, 'effects')),
+      item('Delete track', () => send('removeTrack', { track: track.id }))));
+}
+
+export function trackHeader(track: Track) {
+  const set = (change: object) => send('setTrack', { track: track.id, ...change });
+  const sound = view.song.instruments.find(i => i.id === track.instrument);
+  const broken = !sound || !!track.error;
+
+  const name = el('input', { className: 'track-name', value: track.name, title: sound?.name ?? 'Instrument missing' });
+  name.onchange = () => set({ name: name.value });
+
+  const toggle = (picture: Parameters<typeof icon>[0], title: string, on: boolean, run: () => void) =>
+    iconButton(icon(picture), title, run, { className: on ? 'on' : '' });
+
+  const lanes = () => {
+    if (!view.lanesOpen.delete(track.id)) view.lanesOpen.add(track.id);
+    redraw();
+  };
+
+  const badge = iconButton(icon(track.plugin ? 'plug' : isDrums(track) ? 'drum' : 'keys'),
+    broken ? track.error || 'Instrument missing' : sound.name, () => open(track, 'instrument'),
+    { className: 'badge' + (broken ? ' broken' : '') });
+
+  const header = el('div', { className: 'track-header' + (view.trackId === track.id ? ' selected' : '') },
+    badge,
+    el('div', { className: 'track-main' },
+      el('div', { className: 'row' }, name, moreMenu(track)),
+      el('div', { className: 'row' },
+        toggle('mute', 'Mute', track.mute, () => set({ mute: !track.mute })),
+        toggle('solo', 'Solo', track.solo, () => set({ solo: !track.solo })),
+        toggle('line', 'Automation', view.lanesOpen.has(track.id), lanes),
+        slider(-60, 6, 0.5, track.volume, 'Volume', volume => set({ volume })),
+        knob(-1, 1, track.pan, 'Pan (double-click to centre)', pan => set({ pan })))),
+  );
+  return header;
+}

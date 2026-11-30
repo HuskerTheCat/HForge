@@ -1,0 +1,41 @@
+#include "MainView.h"
+
+class MainWindow : public juce::DocumentWindow
+{
+public:
+    MainWindow() : DocumentWindow ("HForge", juce::Colour (0xff1e1e1f), allButtons)
+    {
+        setUsingNativeTitleBar (true);
+        setContentOwned (new MainView(), true);
+        setResizable (true, false);
+        centreWithSize (getWidth(), getHeight());
+        setVisible (true);
+    }
+
+    void closeButtonPressed() override
+    {
+        juce::JUCEApplication::getInstance()->systemRequestedQuit();
+    }
+
+    MainView& view()    { return *static_cast<MainView*> (getContentComponent()); }
+};
+
+class HForgeApp : public juce::JUCEApplication
+{
+public:
+    const juce::String getApplicationName() override       { return JUCE_APPLICATION_NAME_STRING; }
+    const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
+
+    void initialise (const juce::String&) override         { window = std::make_unique<MainWindow>(); }
+    void shutdown() override                               { window = nullptr; }
+
+    void systemRequestedQuit() override
+    {
+        window->view().ifSafeToDiscard ([] { quit(); });
+    }
+
+private:
+    std::unique_ptr<MainWindow> window;
+};
+
+START_JUCE_APPLICATION (HForgeApp)

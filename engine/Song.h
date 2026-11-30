@@ -1,0 +1,63 @@
+#pragma once
+#include "Engine.h"
+
+namespace hforge
+{
+    // The engine's default does nothing for long jobs, so renders would never run.
+    struct EngineUI : te::UIBehaviour
+    {
+        void runTaskWithProgressBar (te::ThreadPoolJobWithProgress&) override;
+    };
+
+    // An engine set up the way HForge needs it.
+    std::unique_ptr<te::Engine> makeEngine (const juce::String& name,
+                                            std::unique_ptr<te::UIBehaviour> = std::make_unique<EngineUI>());
+
+    // start and length are in beats from now
+    struct PreviewNote { int pitch; double start, length; int velocity; };
+
+    // Owns the one open song and everything to do with files.
+    class Song : private juce::Timer
+    {
+    public:
+        explicit Song (te::Engine&);
+        ~Song() override;
+
+        te::Edit& edit() const                  { return *current; }
+        juce::File file() const                 { return songFile; }
+        juce::String name() const;
+        bool hasUnsavedChanges() const          { return unsaved; }
+        void markChanged()                      { unsaved = true; }
+
+        void createNew();
+        void open (const juce::File&);
+        void save();                            // throws if it has no file yet
+        void saveAs (const juce::File&);        // makes <chosen folder>/<name>/<name>.hforge
+
+        void importMidi (const juce::File&);    // one new track per MIDI track
+        void exportWav (const juce::File&);
+
+        double endBeat() const;                 // where the last clip stops
+
+        te::AudioTrack& addTrack (const juce::String& instrument);
+
+        // plays notes in time without the song running, so you can hear what you're clicking
+        void preview (te::AudioTrack&, const std::vector<PreviewNote>&);
+
+    private:
+        struct PreviewEvent { double ms; juce::MidiMessage message; };
+
+        void timerCallback() override;
+        void stopPreview();
+        void replaceEdit (std::unique_ptr<te::Edit>, const juce::File&);
+
+        te::Engine& engine;
+        std::unique_ptr<te::Edit> current;
+        juce::File songFile;
+        te::AudioTrack::Ptr previewTrack;
+        std::vector<PreviewEvent> upcoming;     // in the order they're due
+        juce::Array<int> sounding;
+        double previewStarted = 0;
+        bool unsaved = false;
+    };
+}

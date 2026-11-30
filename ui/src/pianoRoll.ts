@@ -1,0 +1,208 @@
+// The note grid: drawing, picking, moving and resizing notes with the mouse.
+import { drag, el } from './dom';
+import { addNotes, changePicked, contentLength, hear, minLength, noteKey, pick, pickedNotes, removeNotes } from './notes';
+import { drawPlayhead, scrub } from './playhead';
+import { rollTools } from './rollTools';
+import { NAMES, noteName } from './theory';
+import type { Clip, Note } from './types';
+import { redraw, snapped, view } from './view';
+
+const ROW = 16;
+const isBlack = (pitch: number) => NAMES[pitch % 12].includes('#');
+const top = (pitch: number) => (127 - pitch) * ROW;
+const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
+
+function place(node: HTMLElement, n: Note) {
+  node.style.left = `${n.start * view.rollZoom}px`;
+  node.style.width = `${Math.max(3, n.length * view.rollZoom - 1)}px`;
+  node.style.top = `${top(n.pitch)}px`;
+}
+
+// How the picked notes look part way through a drag, given how far the mouse went.
+function dragged(clip: Clip, grabbed: Note, notes: Note[], mode: 'move' | 'left' | 'right', dx: number, dy: number) {
+  const beats = dx / view.rollZoom;
+
+  if (mode === 'move') {
+    const shift = clamp(snapped(grabbed.start + beats, view.snapSize) - grabbed.start,
+      -Math.min(...notes.map(n => n.start)),
+      contentLength(clip) - Math.max(...notes.map(n => n.start + n.length)));
+    const steps = clamp(-Math.round(dy / ROW),
+      -Math.min(...notes.map(n => n.pitch)), 127 - Math.max(...notes.map(n => n.pitch)));
+    return notes.map(n => ({ ...n, start: n.start + shift, pitch: n.pitch + steps }));
+  }
+
+  if (mode === 'right') {
+    const end = grabbed.start + grabbed.length;
+    const change = snapped(end + beats, view.snapSize) - end;
+    return notes.map(n => ({ ...n, length: clamp(n.length + change, minLength(), contentLength(clip) - n.start) }));
+  }
+
+  const change = snapped(grabbed.start + beats, view.snapSize) - grabbed.start;
+  return notes.map(n => {
+    const end = n.start + n.length;
+    const start = clamp(n.start + change, 0, end - minLength());
+    return { ...n, start, length: end - start };
+  });
+}
+
+function noteBox(clip: Clip, note: Note) {
+  const node = el('div', {
+    className: 'note' + (view.picked.has(noteKey(note)) ? ' selected' : ''),
+    title: `${noteName(note.pitch)}  velocity ${note.velocity}`,
+  }, el('div', { className: 'edge left' }), el('div', { className: 'edge right' }));
+  place(node, note);
+  node.style.opacity = String(0.45 + 0.55 * note.velocity / 127);
+  node.dataset.key = noteKey(note);
+
+  node.oncontextmenu = e => e.preventDefault();
+  node.onpointerdown = e => {
+    e.stopPropagation();
+    if (e.button === 2) { removeNotes([clip.notes.indexOf(note)]); return; }
+    if (e.button !== 0) return;
+
+    if (e.shiftKey) {     // add to or take out of the selection
+      if (!view.picked.delete(noteKey(note))) view.picked.add(noteKey(note));
+      redraw();
+      return;
+    }
+    if (!view.picked.has(noteKey(note))) pick([note]);
+    hear(note.pitch);
+
+    const grid = node.parentElement!;
+    const picked = pickedNotes(clip);
+    const grabbed = picked.indexOf(note);
+    const nodes = picked.map(n => grid.querySelector<HTMLElement>(`.note[data-key="${noteKey(n)}"]`)!);
+    grid.querySelectorAll('.note').forEach(other =>
+      other.classList.toggle('selected', nodes.includes(other as HTMLElement)));
+
+    const edge = (e.target as HTMLElement).classList;
+    const mode = edge.contains('left') ? 'left' : edge.contains('right') ? 'right' : 'move';
+    const copy = e.ctrlKey && mode === 'move';
+    let heard = note.pitch;
+
+    drag(e, (dx, dy) => {
+      const now = dragged(clip, note, picked, mode, dx, dy);
+      now.forEach((n, i) => place(nodes[i], n));
+      if (now[grabbed].pitch !== heard) hear(heard = now[grabbed].pitch);
+    }, (dx, dy) => {
+      if (Math.abs(dx) < 3 && Math.abs(dy) < 3) { redraw(); return; }
+      const now = dragged(clip, note, picked, mode, dx, dy);
+      if (mode !== 'move') view.noteLength = now[grabbed].length;
+      if (copy) addNotes(now);
+      else {
+        const moved = new Map(picked.map((n, i) => [noteKey(n), now[i]]));
+        changePicked(n => moved.get(noteKey(n))!);
+      }
+    });
+  };
+  return node;
+}
+
+// Shift+drag on empty space picks everything the box touches.
+function boxSelect(grid: HTMLElement, clip: Clip, e: PointerEvent) {
+  const area = grid.getBoundingClientRect();
+  const x = e.clientX - area.left, y = e.clientY - area.top;
+  const box = el('div', { className: 'marquee' });
+  grid.append(box);
+
+  const inside = (dx: number, dy: number) => {
+    const [l, r] = [x, x + dx].sort((a, b) => a - b), [t, b] = [y, y + dy].sort((a, c) => a - c);
+    Object.assign(box.style, { left: `${l}px`, top: `${t}px`, width: `${r - l}px`, height: `${b - t}px` });
+    return clip.notes.filter(n => n.start * view.rollZoom < r && (n.start + n.length) * view.rollZoom > l
+      && top(n.pitch) < b && top(n.pitch) + ROW > t);
+  };
+  drag(e, (dx, dy) => { inside(dx, dy); }, (dx, dy) => { pick(inside(dx, dy)); redraw(); });
+}
+
+// Press on empty space to make a note, keep dragging to set how long it is.
+function drawNote(grid: HTMLElement, clip: Clip, e: PointerEvent) {
+  const area = grid.getBoundingClientRect();
+  const x = (e.clientX - area.left) / view.rollZoom;
+  const start = view.snap ? Math.floor(x / view.snapSize) * view.snapSize : x;
+  const pitch = 127 - Math.floor((e.clientY - area.top) / ROW);
+  const length = (dx: number) => Math.abs(dx) < 4 ? view.noteLength
+    : Math.max(minLength(), snapped(x + dx / view.rollZoom, view.snapSize) - start);
+
+  const ghost = el('div', { className: 'note selected' });
+  place(ghost, { pitch, start, length: view.noteLength, velocity: 100 });
+  grid.append(ghost);
+  hear(pitch);
+
+  drag(e, dx => place(ghost, { pitch, start, length: length(dx), velocity: 100 }), dx => {
+    view.noteLength = length(dx);
+    addNotes([{ pitch, start, length: length(dx), velocity: 100 }]);
+  });
+}
+
+function keyboard() {
+  const keys = el('div', { className: 'keys' });
+  for (let pitch = 127; pitch >= 0; --pitch)
+    keys.append(el('div', {
+      className: isBlack(pitch) ? 'black' : '',
+      textContent: pitch % 12 === 0 ? noteName(pitch) : '',
+      onpointerdown: () => hear(pitch),
+    }));
+  return keys;
+}
+
+// bar numbers match the song, so they line up with the timeline above
+export function rollRuler(clip: Clip, width: number, zoom: number) {
+  const bar = view.song.beatsPerBar;
+  const first = clip.start - clip.offset;
+  const node = el('div', { className: 'roll-ruler', style: `width:${width}px` });
+  for (let beat = Math.ceil(first / bar) * bar; beat - first < contentLength(clip); beat += bar)
+    node.append(el('span', { textContent: String(beat / bar + 1), style: `left:${(beat - first) * zoom}px` }));
+  scrub(node, x => first + x / zoom);
+  return node;
+}
+
+function noteGrid(clip: Clip, width: number) {
+  const zoom = view.rollZoom;
+  const line = (every: number, color: string) =>
+    `repeating-linear-gradient(90deg, ${color} 0 1px, transparent 1px ${every * zoom}px)`;
+  const grid = el('div', { className: 'grid', style: `width:${width}px;height:${128 * ROW}px` });
+  const lines = el('div', {
+    className: 'grid-lines',
+    style: `background-image:${line(view.song.beatsPerBar, '#8a8a90')},${line(1, '#55555a')},${line(view.snapSize, '#37373b')}`,
+  });
+
+  for (let pitch = 127; pitch >= 0; --pitch)
+    grid.append(el('div', { className: 'pitch-row' + (isBlack(pitch) ? ' black' : ''), style: `top:${top(pitch)}px` }));
+  const playhead = el('div', { id: 'roll-playhead' });
+  playhead.dataset.px = String(zoom);
+  grid.append(lines, ...clip.notes.map(n => noteBox(clip, n)), playhead);
+
+  grid.oncontextmenu = e => e.preventDefault();
+  grid.onpointerdown = e => {
+    if (e.button !== 0) return;
+    if (e.shiftKey) boxSelect(grid, clip, e);
+    else drawNote(grid, clip, e);
+  };
+  return grid;
+}
+
+export function zoomRoll(factor: number) {
+  view.rollZoom = clamp(view.rollZoom * factor, 12, 192);
+  redraw();
+}
+
+export function pianoRoll(clip: Clip) {
+  const width = contentLength(clip) * view.rollZoom;
+  const scroll = el('div', { id: 'roll-scroll' },
+    el('div', { className: 'roll-top' }, el('div', { className: 'roll-corner' }), rollRuler(clip, width, view.rollZoom)),
+    el('div', { className: 'roll-body' }, keyboard(), noteGrid(clip, width)));
+
+  scroll.onwheel = e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    zoomRoll(e.deltaY < 0 ? 1.25 : 0.8);
+  };
+  queueMicrotask(drawPlayhead);
+  return el('div', { className: 'roll' }, rollTools(clip), scroll);
+}
+
+// Where to scroll when a clip is first opened: its notes, or middle C.
+export function homeScroll(clip: Clip) {
+  const middle = clip.notes.length ? clip.notes.reduce((sum, n) => sum + n.pitch, 0) / clip.notes.length : 60;
+  return top(middle) - 100;
+}

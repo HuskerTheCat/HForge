@@ -1,0 +1,46 @@
+#pragma once
+#include "Engine.h"
+
+namespace hforge
+{
+    // One knob on an effect. format says how the screen should write the value.
+    struct EffectSetting
+    {
+        juce::Identifier id;
+        const char* name;
+        float min, max, start;
+        const char* format;     // "percent", "ms", "db", "hz", "gain", "ratio" or ""
+    };
+
+    struct EffectType
+    {
+        juce::String type;      // tracktion's name for the plugin
+        const char* name;
+        const char* group;
+        std::vector<EffectSetting> settings;
+    };
+
+    // The effects you can put on a track.
+    const std::vector<EffectType>& effectTypes();
+
+    // nullptr when the plugin isn't one of them (the synth, volume and so on)
+    const EffectType* effectTypeOf (te::Plugin&);
+
+    // Tells tracktion about the Airwindows effects, it doesn't load them on its own.
+    void registerEffects (te::Engine&);
+
+    // Makes the sound catch up with the stored settings. Needed after setting, undoing or loading.
+    void applySettings (te::Plugin&);
+    void applyAllSettings (te::Edit&);
+
+    // Puts one knob back to its stored value, e.g. after its automation goes away.
+    void restoreKnob (te::AutomatableParameter&);
+
+    juce::String knobName (te::AutomatableParameter&);
+
+    bool isEffect (te::Plugin&);                // a built in one or a VST3 that isn't the instrument
+    juce::String effectName (te::Plugin&);
+
+    void addEffect (te::AudioTrack&, const juce::String& type);    // throws
+    void setEffectValue (te::Plugin&, const juce::String& setting, float value);   // throws
+}

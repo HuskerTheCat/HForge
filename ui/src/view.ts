@@ -1,0 +1,61 @@
+// Things that only matter to the screen. The song itself lives in the engine.
+import type { Clip, SongState, Track } from './types';
+
+export type Panel = '' | 'instrument' | 'chords' | 'effects' | 'roll';
+
+export const view = {
+  song: undefined as unknown as SongState,
+  pxPerBeat: 16,
+  snap: true,
+  snapSize: 0.25,             // beats, used in the piano roll
+  rollZoom: 48,               // pixels per beat in the piano roll
+  noteLength: 0.5,            // length of the next note you draw
+  drumStep: 0.25,             // beats per square in the drum grid
+  drumVelocity: 100,          // how hard new drum hits are
+  picked: new Set<string>(),  // selected notes, see noteKey
+  clipId: '',                 // selected clip
+  trackId: '',                // selected track
+  panel: '' as Panel,
+  panelHeight: 380,
+  keyRoot: 0,                 // 0 = C
+  minor: false,
+  chordStyle: 'Full Chord',
+  search: '',                 // instrument search box
+  lanesOpen: new Set<string>(),              // tracks showing automation
+  extraLanes: new Map<string, string[]>(),   // lanes added but with no line drawn yet
+  playing: false,
+  beat: 0,
+};
+
+export const trackColor = (index: number) =>
+  ['#ff8a1f', '#9b6bf2', '#d6458a', '#9fd35c', '#4fc4ae', '#5aa0f0', '#e6c34a', '#ef6a5c'][index % 8];
+
+export let redraw = () => {};
+export function onRedraw(fn: () => void) { redraw = fn; }
+
+export function selectedClip(): Clip | undefined {
+  return view.song.tracks.flatMap(t => t.clips).find(c => c.id === view.clipId);
+}
+
+export function selectedTrack(): Track | undefined {
+  return view.song.tracks.find(t => t.id === view.trackId);
+}
+
+// the track the selected clip sits on
+export function clipTrack(): Track | undefined {
+  return view.song.tracks.find(t => t.clips.some(c => c.id === view.clipId));
+}
+
+// bank 128 is where drum kits live
+export function isDrums(track: Track | undefined) {
+  return view.song.instruments.find(i => i.id === track?.instrument)?.bank === 128;
+}
+
+export function selectClip(id: string) {
+  if (view.clipId !== id) view.picked.clear();
+  view.clipId = id;
+}
+
+export function snapped(value: number, step: number) {
+  return view.snap ? Math.round(value / step) * step : value;
+}

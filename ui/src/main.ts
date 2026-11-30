@@ -1,0 +1,81 @@
+import { listen, send } from './bridge';
+import { el } from './dom';
+import { panel } from './panel';
+import { homeScroll } from './pianoRoll';
+import { drawPlayhead, follow } from './playhead';
+import { sideRail } from './sideRail';
+import { onKey } from './shortcuts';
+import { timeline } from './timeline';
+import { topBar } from './topBar';
+import { newTrackPicked, pickNewTrack } from './trackHeader';
+import { transportBar } from './transportBar';
+import { clipTrack, isDrums, onRedraw, selectedClip, view } from './view';
+
+const root = document.getElementById('app')!;
+const banner = el('div', { id: 'error', hidden: true, onclick: () => { banner.hidden = true; } });
+document.body.append(banner);
+
+let rollClip = '';      // which clip the piano roll was last drawn for
+
+const scrollOf = (id: string) => {
+  const node = document.getElementById(id);
+  return { x: node?.scrollLeft ?? 0, y: node?.scrollTop ?? 0 };
+};
+
+function restore(id: string, to: { x: number; y: number }) {
+  const node = document.getElementById(id);
+  if (node) { node.scrollLeft = to.x; node.scrollTop = to.y; }
+}
+
+// Rebuilds the whole screen but keeps scroll positions.
+function draw() {
+  const timelineAt = scrollOf('timeline'), rollAt = scrollOf('roll-scroll'), listAt = scrollOf('instrument-list');
+  const effectsAt = scrollOf('effects');
+  const toolsAt = document.querySelector('.roll-tools')?.scrollTop ?? 0;
+
+  const middle = el('div', { id: 'middle' }, timeline(), sideRail());
+  root.replaceChildren(topBar(), middle, ...(view.panel ? [panel(view.panel)] : []), transportBar());
+  for (const warning of [view.song.audioError, view.song.instrumentError])
+    if (warning) root.prepend(el('div', { className: 'warning', textContent: warning }));
+
+  restore('timeline', timelineAt);
+  restore('instrument-list', listAt);
+  restore('effects', effectsAt);
+  const tools = document.querySelector('.roll-tools');
+  if (tools) tools.scrollTop = toolsAt;
+
+  const clip = selectedClip();
+  const rollShown = !!document.getElementById('roll-scroll') && !!clip;
+  if (rollShown)
+    restore('roll-scroll', rollClip === clip!.id ? rollAt : { x: 0, y: isDrums(clipTrack()) ? 0 : homeScroll(clip!) });
+  rollClip = rollShown ? clip!.id : '';
+  drawPlayhead();
+}
+
+listen('state', song => {
+  view.song = song;
+  if (pickNewTrack && song.tracks.length) {
+    newTrackPicked();
+    view.trackId = song.tracks[song.tracks.length - 1].id;
+    view.panel = 'instrument';
+  }
+  draw();
+});
+
+listen('transport', t => {
+  if (!view.song) { send('ready'); return; }     // first state may have been sent too early
+  view.beat = t.beat;
+  view.playing = t.playing;
+  const clock = document.getElementById('clock');
+  if (clock)
+    clock.textContent = `${String(Math.floor(t.seconds / 60)).padStart(2, '0')}:${(t.seconds % 60).toFixed(1).padStart(4, '0')}`;
+  follow();
+  drawPlayhead();
+});
+
+listen('error', message => { banner.textContent = `${message}  (click to close)`; banner.hidden = false; });
+
+window.addEventListener('keydown', onKey);
+
+onRedraw(draw);
+send('ready');

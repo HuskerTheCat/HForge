@@ -1,0 +1,166 @@
+#include "Plugins.h"
+#include "Instruments.h"
+#include "SoundFontPlugin.h"
+
+namespace hforge
+{
+namespace
+{
+    const juce::Identifier instrumentProperty ("hforgeInstrument");    // marks a VST3 as the track's instrument
+
+    void fail (const juce::String& message)
+    {
+        throw std::runtime_error (message.toStdString());
+    }
+}
+
+juce::File pluginsFolder()
+{
+    return juce::File (juce::CharPointer_UTF8 (HFORGE_PLUGINS_DIR));
+}
+
+juce::FileSearchPath pluginSearchPath()
+{
+    auto path = juce::VST3PluginFormat().getDefaultLocationsToSearch();
+    path.add (pluginsFolder());
+    return path;
+}
+
+juce::StringArray scanPlugins (te::Engine& engine, const juce::FileSearchPath& where)
+{
+    juce::VST3PluginFormat format;
+
+    // if a plugin takes the whole app down, this file makes the next scan skip it
+    const auto crashed = engine.getPropertyStorage().getAppPrefsFolder().getChildFile ("crashed-plugins.txt");
+    juce::PluginDirectoryScanner scanner (engine.getPluginManager().knownPluginList, format, where, true, crashed);
+    juce::String name;
+
+    while (scanner.scanNextFile (true, name)) {}
+
+    return scanner.getFailedFiles();
+}
+
+juce::String pluginId (const juce::PluginDescription& d)    { return "vst3:" + d.createIdentifierString(); }
+bool isPluginId (const juce::String& id)                    { return id.startsWith ("vst3:"); }
+
+std::vector<juce::PluginDescription> knownPlugins (te::Engine& engine, bool instruments)
+{
+    std::vector<juce::PluginDescription> found;
+
+    for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
+        if (d.isInstrument == instruments)
+            found.push_back (d);
+
+    std::sort (found.begin(), found.end(),
+               [] (auto& a, auto& b) { return a.name.compareNatural (b.name) < 0; });
+    return found;
+}
+
+te::Plugin::Ptr createPlugin (te::Edit& edit, const juce::String& id)
+{
+    for (auto& d : edit.engine.getPluginManager().knownPluginList.getTypes())
+    {
+        if (pluginId (d) != id)
+            continue;
+
+        auto plugin = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+        auto external = dynamic_cast<te::ExternalPlugin*> (plugin.get());
+
+        if (external == nullptr || external->getAudioPluginInstance() == nullptr)
+            fail ("Couldn't load " + d.name);
+
+        return plugin;
+    }
+
+    fail ("That plugin isn't installed. Try scanning again");
+    return {};
+}
+
+juce::String instrumentOf (te::Plugin& plugin)
+{
+    if (auto synth = dynamic_cast<SoundFontPlugin*> (&plugin))
+        return synth->instrumentId();
+
+    return plugin.state[instrumentProperty].toString();
+}
+
+te::Plugin* instrumentPlugin (te::AudioTrack& track)
+{
+    for (auto plugin : track.pluginList)
+        if (instrumentOf (*plugin).isNotEmpty())
+            return plugin;
+
+    return nullptr;
+}
+
+juce::String instrumentName (te::Engine& engine, const juce::String& id)
+{
+    if (isPluginId (id))
+    {
+        for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
+            if (pluginId (d) == id)
+                return d.name;
+
+        return {};
+    }
+
+    for (auto& i : instruments())
+        if (i.id == id)
+            return i.name;
+
+    return {};
+}
+
+void addInstrument (te::AudioTrack& track, const juce::String& id)
+{
+    auto& edit = track.edit;
+
+    if (isPluginId (id))
+    {
+        auto plugin = createPlugin (edit, id);
+        plugin->state.setProperty (instrumentProperty, id, &edit.getUndoManager());
+        track.pluginList.insertPlugin (plugin, 0, nullptr);
+        return;
+    }
+
+    findInstrument (id);    // check before making anything
+    auto synth = edit.getPluginCache().createNewPlugin (SoundFontPlugin::xmlTypeName, {});
+
+    if (synth == nullptr)
+        fail ("Couldn't make the instrument");
+
+    track.pluginList.insertPlugin (synth, 0, nullptr);
+    dynamic_cast<SoundFontPlugin&> (*synth).setInstrument (id);
+}
+
+void changeInstrument (te::AudioTrack& track, const juce::String& id)
+{
+    auto old = instrumentPlugin (track);
+
+    if (old == nullptr)
+        fail ("This track has no instrument");
+
+    const auto oldId = instrumentOf (*old);
+
+    if (oldId == id)
+        return;
+
+    const auto oldName = instrumentName (track.edit.engine, oldId);
+
+    // swapping one .sf2 sound for another keeps the same player
+    if (auto synth = dynamic_cast<SoundFontPlugin*> (old); synth != nullptr && ! isPluginId (id))
+    {
+        synth->setInstrument (id);
+    }
+    else
+    {
+        te::Plugin::Ptr keep (old);
+        addInstrument (track, id);      // throws before anything is removed
+        keep->deleteFromParent();
+    }
+
+    // a track still named after its old sound takes the new name
+    if (track.getName() == oldName)
+        track.setName (instrumentName (track.edit.engine, id));
+}
+}

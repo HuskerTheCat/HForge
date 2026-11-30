@@ -1,0 +1,83 @@
+#include "Automation.h"
+#include "Effects.h"
+#include "Plugins.h"
+
+namespace hforge
+{
+std::vector<Knob> knobs (te::AudioTrack& track)
+{
+    std::vector<Knob> found;
+
+    auto add = [&] (te::AutomatableParameter& p, const juce::String& name)
+    {
+        auto plugin = p.getPlugin();
+        found.push_back ({ plugin->itemID.toString() + "/" + p.paramID, name, &p });
+    };
+
+    auto mixer = track.getVolumePlugin();
+    add (*mixer->volParam, "Volume");
+    add (*mixer->panParam, "Pan");
+
+    for (auto plugin : track.pluginList)
+    {
+        if (! isEffect (*plugin) && instrumentOf (*plugin).isEmpty())
+            continue;
+
+        for (auto p : plugin->getAutomatableParameters())
+            add (*p, effectName (*plugin) + ": " + knobName (*p));
+    }
+
+    return found;
+}
+
+Knob findKnob (te::AudioTrack& track, const juce::String& key)
+{
+    for (auto& k : knobs (track))
+        if (k.key == key)
+            return k;
+
+    throw std::runtime_error ("That knob is gone");
+}
+
+void setPoints (te::AutomatableParameter& p, std::vector<Point> next)
+{
+    auto um = &p.getEdit().getUndoManager();
+    auto& curve = p.getCurve();
+
+    std::stable_sort (next.begin(), next.end(), [] (auto& a, auto& b) { return a.beat < b.beat; });
+    curve.clear (um);
+
+    for (auto& point : next)
+        curve.addPoint (te::EditPosition (te::BeatPosition::fromBeats (point.beat)),
+                        p.valueRange.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, point.value)), 0.0f, um);
+
+    if (next.empty())
+        restoreKnob (p);    // back to where the knob was left
+}
+
+std::vector<Point> points (te::AutomatableParameter& p)
+{
+    std::vector<Point> found;
+    auto& curve = p.getCurve();
+    auto& tempo = p.getEdit().tempoSequence;
+
+    for (int i = 0; i < curve.getNumPoints(); ++i)
+        found.push_back ({ te::toBeats (curve.getPointPosition (i), tempo).inBeats(),
+                           p.valueRange.convertTo0to1 (curve.getPointValue (i)) });
+
+    return found;
+}
+
+void setLineEnabled (te::AutomatableParameter& p, bool enabled)
+{
+    p.getCurve().state.setProperty (te::IDs::bypass, ! enabled, &p.getEdit().getUndoManager());
+
+    if (! enabled)
+        restoreKnob (p);
+}
+
+bool isLineEnabled (te::AutomatableParameter& p)
+{
+    return ! (bool) p.getCurve().state[te::IDs::bypass];
+}
+}

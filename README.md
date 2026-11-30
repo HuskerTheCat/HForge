@@ -1,3 +1,43 @@
-"# HForge"  
-""  
-"A powerful tool by HuskerTheCat." 
+# HForge
+A powerful tool by HuskerTheCat.
+
+My own DAW. Basically Soundtrap without the paywalls.
+
+## Building (Windows)
+Need Visual Studio with "Desktop development with C++", plus Node.
+
+From a Developer PowerShell in this folder:
+
+    cmake -B build
+    cmake --build build --config Release
+
+First build takes a while since it downloads JUCE, Tracktion and the instruments.
+The app ends up in `build\HForge_artefacts\Release\HForge.exe`.
+
+Tests: `ctest --test-dir build -C Release --output-on-failure`
+
+## Sounds
+Comes with [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) by S. Christian Collins,
+which the build downloads into `instruments\`. Drop your own `.sf2` files in there and restart.
+
+## Using it
+- Add track, pick a sound, then double-click an empty spot for a clip
+- Click or drag the bar numbers (or empty track space) to move the play line.
+  Drag the thin strip above the numbers to set the loop
+- Drag a clip's right edge past its end to loop it
+- Piano roll: click or drag to draw, drag notes to move, drag their ends to resize,
+  Ctrl+drag copies, Shift+drag box selects, right-click deletes. Arrows nudge, Ctrl+C/X/V works
+- Drums: "+ Add drums", double-click for a clip, double-click the clip. Click squares to fill the beat,
+  drag along a row for a run
+- Fx on the right side (or the track's ... menu) opens its effects, run left to right.
+  There's the basic six plus some Airwindows ones (tape, distortion, compressors, big reverb, echo...)
+- The squiggle button on a track opens automation. "+ Automation" picks the knob, click the line to add
+  points, drag to move, right-click deletes. The switch turns a line off without losing it
+- VST3: install them like normal or drop them in `plugins\`, then Settings > Scan for plugins.
+  They show up with the instruments and effects. Save first, a bad plugin can take the app down
+- Chords tab: Q W E R A S D F to hear them, + drops one at the play line
+- Ctrl+wheel zooms. Space play/stop, S split, Ctrl+D duplicate, Del delete
+
+Some effects are [Airwindows](https://www.airwindows.com) by Chris Johnson (MIT).
+
+AGPLv3.

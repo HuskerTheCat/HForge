@@ -1,0 +1,225 @@
+#include "Effects.h"
+#include "Plugins.h"
+
+namespace hforge
+{
+namespace
+{
+    // Airwindows knobs don't keep themselves in the song, so we store them under this
+    juce::Identifier storedKnob (const juce::String& paramID)    { return "knob_" + paramID.replaceCharacter (' ', '_'); }
+
+    EffectSetting knob (const char* paramID, const char* name, float start)
+    {
+        return { storedKnob (paramID), name, 0.0f, 1.0f, start, "percent" };
+    }
+
+    template <typename... Plugins>
+    void registerTypes (te::PluginManager& manager)    { (manager.createBuiltInType<Plugins>(), ...); }
+}
+
+void registerEffects (te::Engine& engine)
+{
+    registerTypes<te::AirWindowsToTape5, te::AirWindowsDensity, te::AirWindowsDrive, te::AirWindowsDeRez2,
+                  te::AirWindowsButterComp2, te::AirWindowsPressure4, te::AirWindowsPop, te::AirWindowsDeEss,
+                  te::AirWindowsMV, te::AirWindowsTapeDelay, te::AirWindowsWider, te::AirWindowsVibrato,
+                  te::AirWindowsTremolo> (engine.getPluginManager());
+}
+
+const std::vector<EffectType>& effectTypes()
+{
+    namespace id = te::IDs;
+
+    static const std::vector<EffectType> types
+    {
+        { te::ReverbPlugin::xmlTypeName, "Reverb", "Basics", {
+            { id::roomSize, "Room size", 0.0f, 1.0f, 0.5f, "percent" },
+            { id::damp,     "Damping",   0.0f, 1.0f, 0.5f, "percent" },
+            { id::wet,      "Reverb",    0.0f, 1.0f, 0.33f, "percent" },
+            { id::dry,      "Original",  0.0f, 1.0f, 0.5f, "percent" },
+            { id::width,    "Width",     0.0f, 1.0f, 1.0f, "percent" } } },
+
+        { te::DelayPlugin::xmlTypeName, "Delay", "Basics", {
+            { id::length,   "Time",      20.0f, 1000.0f, 300.0f, "ms" },
+            { id::feedback, "Repeats",   -30.0f, 0.0f, -8.0f, "db" },
+            { id::mix,      "Mix",       0.0f, 1.0f, 0.3f, "percent" } } },
+
+        { te::EqualiserPlugin::xmlTypeName, "EQ", "Basics", {
+            { id::loGain,   "Bass",      -20.0f, 20.0f, 0.0f, "db" },
+            { id::midGain1, "Mid",       -20.0f, 20.0f, 0.0f, "db" },
+            { id::hiGain,   "Treble",    -20.0f, 20.0f, 0.0f, "db" },
+            { id::loFreq,   "Bass at",   20.0f, 500.0f, 100.0f, "hz" },
+            { id::midFreq1, "Mid at",    200.0f, 8000.0f, 1500.0f, "hz" },
+            { id::hiFreq,   "Treble at", 2000.0f, 18000.0f, 6000.0f, "hz" } } },
+
+        { te::CompressorPlugin::xmlTypeName, "Compressor", "Basics", {
+            { id::threshold, "Threshold", 0.01f, 1.0f, 0.1f, "gain" },
+            { id::ratio,     "Ratio",     0.05f, 0.95f, 0.35f, "ratio" },
+            { id::attack,    "Attack",    0.3f, 200.0f, 20.0f, "ms" },
+            { id::release,   "Release",   10.0f, 300.0f, 100.0f, "ms" },
+            { id::outputDb,  "Output",    -10.0f, 24.0f, 0.0f, "db" } } },
+
+        { te::ChorusPlugin::xmlTypeName, "Chorus", "Basics", {
+            { id::depthMs,       "Depth", 0.1f, 10.0f, 3.0f, "ms" },
+            { id::speedHz,       "Speed", 0.1f, 10.0f, 1.0f, "hz" },
+            { id::width,         "Width", 0.0f, 1.0f, 0.5f, "percent" },
+            { id::mixProportion, "Mix",   0.0f, 1.0f, 0.5f, "percent" } } },
+
+        { te::PhaserPlugin::xmlTypeName, "Phaser", "Basics", {
+            { id::depth,    "Depth",    0.0f, 8.0f, 5.0f, "" },
+            { id::rate,     "Speed",    0.05f, 2.0f, 0.4f, "hz" },
+            { id::feedback, "Feedback", 0.0f, 0.95f, 0.7f, "percent" } } },
+
+        // Airwindows, by Chris Johnson
+        { te::AirWindowsToTape5::xmlTypeName, "Tape", "Tape and drive", {
+            knob ("louder", "Drive", 0.5f), knob ("softer", "Soften", 0.3f), knob ("fatter", "Fatten", 0.3f),
+            knob ("flutter", "Wobble", 0.1f), knob ("output", "Output", 0.8f) } },
+
+        { te::AirWindowsDensity::xmlTypeName, "Saturation", "Tape and drive", {
+            knob ("density", "Drive", 0.5f), knob ("highpass", "Low cut", 0.0f), knob ("outlevel", "Output", 0.8f) } },
+
+        { te::AirWindowsDrive::xmlTypeName, "Distortion", "Tape and drive", {
+            knob ("drive", "Drive", 0.7f), knob ("highpass", "Low cut", 0.0f), knob ("outlevel", "Output", 0.7f) } },
+
+        { te::AirWindowsDeRez2::xmlTypeName, "Lo-fi", "Tape and drive", {
+            knob ("rate", "Sample rate", 0.35f), knob ("rez", "Bit depth", 0.4f) } },
+
+        { te::AirWindowsButterComp2::xmlTypeName, "Glue compressor", "Dynamics", {
+            knob ("compress", "Squeeze", 0.5f), knob ("output", "Output", 0.5f) } },
+
+        { te::AirWindowsPressure4::xmlTypeName, "Heavy compressor", "Dynamics", {
+            knob ("pressure", "Squeeze", 0.5f), knob ("speed", "Speed", 0.2f), knob ("outputgain", "Output", 1.0f) } },
+
+        { te::AirWindowsPop::xmlTypeName, "Pop compressor", "Dynamics", {
+            knob ("intenst", "Squeeze", 0.5f), knob ("output", "Output", 1.0f) } },
+
+        { te::AirWindowsDeEss::xmlTypeName, "De-esser", "Dynamics", {
+            knob ("intense", "Amount", 0.5f), knob ("maxds", "Max cut", 0.5f), knob ("freq", "Tone", 0.5f) } },
+
+        { te::AirWindowsMV::xmlTypeName, "Big reverb", "Space", {
+            knob ("depth", "Size", 0.6f), knob ("bright", "Brightness", 0.5f), knob ("regen", "Tail", 0.5f),
+            { id::wet, "Reverb", 0.0f, 1.0f, 0.35f, "percent" },
+            { id::dry, "Original", 0.0f, 1.0f, 1.0f, "percent" } } },
+
+        { te::AirWindowsTapeDelay::xmlTypeName, "Tape echo", "Space", {
+            knob ("delay", "Time", 0.5f), knob ("feedbak", "Repeats", 0.4f), knob ("wet", "Echo", 0.4f),
+            knob ("dry", "Original", 1.0f) } },
+
+        { te::AirWindowsWider::xmlTypeName, "Widener", "Space", {
+            knob ("width", "Width", 0.7f), knob ("center", "Center", 0.5f) } },
+
+        { te::AirWindowsVibrato::xmlTypeName, "Vibrato", "Movement", {
+            knob ("speed", "Speed", 0.3f), knob ("depth", "Depth", 0.3f) } },
+
+        { te::AirWindowsTremolo::xmlTypeName, "Tremolo", "Movement", {
+            knob ("speed", "Speed", 0.5f), knob ("depth", "Depth", 0.7f) } },
+    };
+
+    return types;
+}
+
+const EffectType* effectTypeOf (te::Plugin& plugin)
+{
+    for (auto& t : effectTypes())
+        if (t.type == plugin.getPluginType())
+            return &t;
+
+    return nullptr;
+}
+
+bool isEffect (te::Plugin& plugin)
+{
+    return effectTypeOf (plugin) != nullptr
+        || (dynamic_cast<te::ExternalPlugin*> (&plugin) != nullptr && instrumentOf (plugin).isEmpty());
+}
+
+juce::String effectName (te::Plugin& plugin)
+{
+    auto type = effectTypeOf (plugin);
+    return type != nullptr ? juce::String (type->name) : plugin.getName();
+}
+
+// some of the engine's effects read a copy of the setting that doesn't follow on its own
+void restoreKnob (te::AutomatableParameter& p)
+{
+    auto& state = p.getPlugin()->state;
+    const auto stored = storedKnob (p.paramID);
+
+    if (state.hasProperty (stored))
+        p.setParameter ((float) state[stored], juce::sendNotificationSync);
+    else
+        p.updateFromAttachedValue();
+}
+
+void applySettings (te::Plugin& plugin)
+{
+    for (auto p : plugin.getAutomatableParameters())
+        restoreKnob (*p);
+}
+
+void applyAllSettings (te::Edit& edit)
+{
+    for (auto track : te::getAudioTracks (edit))
+        for (auto plugin : track->pluginList)
+            if (effectTypeOf (*plugin) != nullptr)
+                applySettings (*plugin);
+}
+
+juce::String knobName (te::AutomatableParameter& p)
+{
+    if (auto type = effectTypeOf (*p.getPlugin()))
+        for (auto& s : type->settings)
+            if (s.id == storedKnob (p.paramID))
+                return s.name;
+
+    return p.getParameterName();
+}
+
+// effects keep their settings as properties, so setting one is undoable and gets saved
+void setEffectValue (te::Plugin& plugin, const juce::String& setting, float value)
+{
+    for (auto& s : effectTypeOf (plugin)->settings)
+    {
+        if (s.id.toString() != setting)
+            continue;
+
+        plugin.state.setProperty (s.id, juce::jlimit (s.min, s.max, value), plugin.getUndoManager());
+        applySettings (plugin);
+        return;
+    }
+
+    throw std::runtime_error (("No setting called " + setting).toStdString());
+}
+
+// goes after the effects already there, before the track's volume
+void addEffect (te::AudioTrack& track, const juce::String& type)
+{
+    const auto beforeVolume = [&] { return track.pluginList.indexOf (track.getVolumePlugin()); };
+
+    if (isPluginId (type))
+    {
+        auto plugin = createPlugin (track.edit, type);
+        track.pluginList.insertPlugin (plugin, beforeVolume(), nullptr);
+        return;
+    }
+
+    for (auto& t : effectTypes())
+    {
+        if (t.type != type)
+            continue;
+
+        auto plugin = track.edit.getPluginCache().createNewPlugin (t.type, {});
+
+        if (plugin == nullptr)
+            break;
+
+        track.pluginList.insertPlugin (plugin, beforeVolume(), nullptr);
+
+        for (auto& s : t.settings)
+            setEffectValue (*plugin, s.id.toString(), s.start);
+
+        return;
+    }
+
+    throw std::runtime_error (("Couldn't add the effect " + type).toStdString());
+}
+}

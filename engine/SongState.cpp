@@ -1,0 +1,184 @@
+#include "SongState.h"
+#include "Automation.h"
+#include "Effects.h"
+#include "Instruments.h"
+#include "Plugins.h"
+
+namespace hforge
+{
+namespace
+{
+    using Fields = std::initializer_list<std::pair<const char*, juce::var>>;
+
+    juce::var object (Fields fields)
+    {
+        auto o = new juce::DynamicObject();
+
+        for (auto& [key, value] : fields)
+            o->setProperty (key, value);
+
+        return o;
+    }
+
+    juce::var clipState (te::MidiClip& clip)
+    {
+        juce::Array<juce::var> notes;
+
+        for (auto note : clip.getSequence().getNotes())
+            notes.add (object ({ { "pitch", note->getNoteNumber() },
+                                 { "start", note->getStartBeat().inBeats() },
+                                 { "length", note->getLengthBeats().inBeats() },
+                                 { "velocity", note->getVelocity() } }));
+
+        return object ({ { "id", clip.itemID.toString() },
+                         { "name", clip.getName() },
+                         { "start", clip.getStartBeat().inBeats() },
+                         { "length", clip.getLengthInBeats().inBeats() },
+                         { "offset", clip.getOffsetInBeats().inBeats() },
+                         { "loop", clip.isLooping() ? clip.getLoopLengthBeats().inBeats() : 0.0 },
+                         { "notes", notes } });
+    }
+
+    // empty when it loaded fine
+    juce::String loadError (te::Plugin* plugin)
+    {
+        auto external = dynamic_cast<te::ExternalPlugin*> (plugin);
+        return external != nullptr && external->getAudioPluginInstance() == nullptr
+                   ? "Couldn't load " + external->getName() : juce::String();
+    }
+
+    juce::var effectState (te::Plugin& plugin)
+    {
+        juce::Array<juce::var> settings;
+        auto type = effectTypeOf (plugin);
+
+        if (type != nullptr)
+            for (auto& s : type->settings)
+                settings.add (object ({ { "id", s.id.toString() },
+                                        { "name", s.name },
+                                        { "min", s.min },
+                                        { "max", s.max },
+                                        { "value", (float) plugin.state.getProperty (s.id, s.start) },
+                                        { "format", s.format } }));
+
+        return object ({ { "id", plugin.itemID.toString() },
+                         { "name", effectName (plugin) },
+                         { "enabled", plugin.isEnabled() },
+                         { "isPlugin", type == nullptr },
+                         { "error", loadError (&plugin) },
+                         { "settings", settings } });
+    }
+
+    // every knob that can be automated, and the lines drawn for them
+    void automationState (te::AudioTrack& track, juce::Array<juce::var>& all, juce::Array<juce::var>& lines)
+    {
+        for (auto& knob : knobs (track))
+        {
+            auto& p = *knob.parameter;
+            all.add (object ({ { "key", knob.key },
+                               { "name", knob.name },
+                               { "value", p.valueRange.convertTo0to1 (p.getCurrentBaseValue()) } }));
+
+            juce::Array<juce::var> drawn;
+
+            for (auto& point : points (p))
+                drawn.add (object ({ { "beat", point.beat },
+                                     { "value", point.value },
+                                     { "label", p.valueToString (p.valueRange.convertFrom0to1 (point.value)) } }));
+
+            if (! drawn.isEmpty())
+                lines.add (object ({ { "key", knob.key }, { "enabled", isLineEnabled (p) }, { "points", drawn } }));
+        }
+    }
+
+    juce::var trackState (te::AudioTrack& track)
+    {
+        juce::Array<juce::var> clips;
+
+        auto inOrder = track.getClips();    // tracktion keeps them in creation order
+        std::sort (inOrder.begin(), inOrder.end(),
+                   [] (te::Clip* a, te::Clip* b) { return a->getStartBeat() < b->getStartBeat(); });
+
+        for (auto clip : inOrder)
+            if (auto midi = dynamic_cast<te::MidiClip*> (clip))
+                clips.add (clipState (*midi));
+
+        juce::Array<juce::var> effects, all, lines;
+
+        for (auto plugin : track.pluginList)
+            if (isEffect (*plugin))
+                effects.add (effectState (*plugin));
+
+        automationState (track, all, lines);
+
+        auto mixer = track.getVolumePlugin();
+        auto synth = instrumentPlugin (track);
+        auto external = dynamic_cast<te::ExternalPlugin*> (synth);
+
+        return object ({ { "id", track.itemID.toString() },
+                         { "name", track.getName() },
+                         { "instrument", synth != nullptr ? instrumentOf (*synth) : juce::String() },
+                         { "plugin", external != nullptr ? external->itemID.toString() : juce::String() },
+                         { "error", loadError (synth) },
+                         { "mute", track.isMuted (false) },
+                         { "solo", track.isSolo (false) },
+                         { "volume", mixer->getVolumeDb() },
+                         { "pan", mixer->getPan() },
+                         { "effects", effects },
+                         { "knobs", all },
+                         { "automation", lines },
+                         { "clips", clips } });
+    }
+}
+
+juce::var songState (const Song& song)
+{
+    auto& edit = song.edit();
+    juce::Array<juce::var> tracks, sounds, effects;
+
+    for (auto& t : effectTypes())
+        effects.add (object ({ { "type", t.type }, { "name", t.name }, { "group", t.group } }));
+
+    for (auto& d : knownPlugins (edit.engine, false))
+        effects.add (object ({ { "type", pluginId (d) }, { "name", d.name }, { "group", "VST3 plugins" } }));
+
+    for (auto track : te::getAudioTracks (edit))
+        tracks.add (trackState (*track));
+
+    for (auto& i : instruments())
+        sounds.add (object ({ { "id", i.id }, { "name", i.name }, { "font", i.font },
+                              { "bank", i.bank }, { "number", i.number } }));
+
+    for (auto& d : knownPlugins (edit.engine, true))
+        sounds.add (object ({ { "id", pluginId (d) }, { "name", d.name }, { "font", "VST3" },
+                              { "bank", -1 }, { "number", -1 } }));
+
+    const auto loop = edit.tempoSequence.toBeats (edit.getTransport().getLoopRange());
+
+    return object ({ { "name", song.name() },
+                     { "unsaved", song.hasUnsavedChanges() },
+                     { "canUndo", edit.getUndoManager().canUndo() },
+                     { "canRedo", edit.getUndoManager().canRedo() },
+                     { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
+                     { "beatsPerBar", edit.tempoSequence.getTimeSig (0)->numerator.get() },
+                     { "masterVolume", edit.getMasterVolumePlugin()->getVolumeDb() },
+                     { "metronome", edit.clickTrackEnabled.get() },
+                     { "loopOn", edit.getTransport().looping.get() },
+                     { "loopStart", loop.getStart().inBeats() },
+                     { "loopEnd", loop.getEnd().inBeats() },
+                     { "instruments", sounds },
+                     { "instrumentError", instrumentProblems() },
+                     { "effectTypes", effects },
+                     { "tracks", tracks } });
+}
+
+juce::var transportState (const Song& song)
+{
+    auto& edit = song.edit();
+    const auto time = edit.getTransport().getPosition();
+
+    return object ({ { "playing", edit.getTransport().isPlaying() },
+                     { "seconds", time.inSeconds() },
+                     { "beat", edit.tempoSequence.toBeats (time).inBeats() } });
+}
+}

@@ -1,0 +1,576 @@
+#include "Commands.h"
+#include "Automation.h"
+#include "Instruments.h"
+#include "Plugins.h"
+#include "SongState.h"
+#include <iostream>
+
+using namespace hforge;
+
+namespace
+{
+    int failures = 0;
+
+    void check (bool ok, const char* what)
+    {
+        if (! ok) { ++failures; std::cout << "FAIL: " << what << std::endl; }
+        else      { std::cout << "ok:   " << what << std::endl; }
+    }
+
+    template <typename Fn>
+    bool throws (Fn&& fn)
+    {
+        try { fn(); } catch (const std::exception&) { return true; }
+        return false;
+    }
+
+    juce::var json (const juce::String& text)
+    {
+        auto v = juce::JSON::parse (text);
+        jassert (! v.isVoid());
+        return v;
+    }
+
+    void run (Song& song, const char* name, const juce::String& args = "{}")
+    {
+        runCommand (song, name, json (args));
+    }
+
+    juce::var tracks (Song& s)                  { return songState (s)["tracks"]; }
+    juce::var clips (Song& s, int track)        { return tracks (s)[track]["clips"]; }
+    juce::String q (const juce::var& id)        { return "\"" + id.toString() + "\""; }
+    bool near (const juce::var& a, double b)    { return std::abs ((double) a - b) < 0.001; }
+
+    juce::AudioBuffer<float> audio (const juce::File& file)
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        juce::AudioBuffer<float> buffer;
+
+        if (reader != nullptr)
+        {
+            buffer.setSize ((int) reader->numChannels, (int) reader->lengthInSamples);
+            reader->read (&buffer, 0, buffer.getNumSamples(), 0, true, true);
+        }
+
+        return buffer;
+    }
+
+    // how different two renders are, 0 means identical
+    float difference (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    {
+        const int length = std::min (a.getNumSamples(), b.getNumSamples());
+        float most = 0.0f;
+
+        for (int channel = 0; channel < std::min (a.getNumChannels(), b.getNumChannels()); ++channel)
+            for (int i = 0; i < length; ++i)
+                most = std::max (most, std::abs (a.getSample (channel, i) - b.getSample (channel, i)));
+
+        return most;
+    }
+
+    float peak (const juce::File& file)
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+        if (reader == nullptr)
+            return -1.0f;
+
+        juce::AudioBuffer<float> buffer ((int) reader->numChannels, (int) reader->lengthInSamples);
+        reader->read (&buffer, 0, buffer.getNumSamples(), 0, true, true);
+        return buffer.getMagnitude (0, buffer.getNumSamples());
+    }
+}
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI juceRunning;
+    auto engine = makeEngine ("HForgeTests");
+    Song song (*engine);
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("hforge-tests");
+    dir.deleteRecursively();
+    dir.createDirectory();
+
+    check (instrumentProblems().isEmpty() && instruments().size() > 200, "instruments load");
+    const juce::String font = "GeneralUser-GS.sf2:";
+    const auto organ = font + "0:19";
+
+    check (tracks (song).size() == 0, "new song is empty");
+    check (throws ([&] { song.exportWav (dir.getChildFile ("empty.wav")); }), "exporting an empty song errors");
+    check (throws ([&] { run (song, "nope"); }), "unknown command errors");
+    check (throws ([&] { run (song, "addTrack", R"({"instrument":"Kazoo"})"); }), "unknown instrument errors");
+
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    const auto track = q (tracks (song)[0]["id"]);
+    check (tracks (song).size() == 1 && tracks (song)[0]["instrument"] == organ, "add track");
+
+    run (song, "addClip", "{\"track\":" + track + ",\"start\":0,\"length\":4}");
+    auto clip = q (clips (song, 0)[0]["id"]);
+    run (song, "addNotes", "{\"clip\":" + clip + ",\"notes\":[{\"pitch\":60,\"start\":0.1,\"length\":1,\"velocity\":100}]}");
+    check (clips (song, 0)[0]["notes"].size() == 1, "add note");
+
+    run (song, "quantize", "{\"clip\":" + clip + ",\"indices\":[],\"grid\":0.25}");
+    check (near (clips (song, 0)[0]["notes"][0]["start"], 0.0), "quantize snaps");
+
+    run (song, "undo");
+    check (near (clips (song, 0)[0]["notes"][0]["start"], 0.1), "undo");
+    run (song, "redo");
+    check (near (clips (song, 0)[0]["notes"][0]["start"], 0.0), "redo");
+
+    run (song, "resizeClip", "{\"clip\":" + clip + ",\"length\":16}");
+    check (near (clips (song, 0)[0]["length"], 16) && near (clips (song, 0)[0]["loop"], 4), "stretching loops the clip");
+
+    run (song, "setSong", R"({"loopStart":4,"loopEnd":8})");
+    run (song, "setSong", R"({"bpm":170})");
+    check (near (songState (song)["loopStart"], 4) && near (songState (song)["loopEnd"], 8), "tempo change keeps the loop region");
+    check (near (songState (song)["bpm"], 170)
+             && near (clips (song, 0)[0]["start"], 0) && near (clips (song, 0)[0]["length"], 16),
+           "tempo change keeps clips on their beats");
+
+    run (song, "duplicateClip", "{\"clip\":" + clip + "}");
+    check (clips (song, 0).size() == 2 && near (clips (song, 0)[1]["start"], 16)
+             && clips (song, 0)[1]["id"] != clips (song, 0)[0]["id"]
+             && clips (song, 0)[1]["notes"].size() == 1,
+           "duplicate goes right after");
+
+    run (song, "splitClip", "{\"clip\":" + clip + ",\"beat\":8}");
+    check (clips (song, 0).size() == 3 && near (clips (song, 0)[0]["length"], 8)
+             && near (clips (song, 0)[1]["start"], 8), "split");
+    check (throws ([&] { run (song, "splitClip", "{\"clip\":" + clip + ",\"beat\":99}"); }), "split outside clip errors");
+
+    run (song, "setTrack", "{\"track\":" + track + ",\"volume\":-6,\"mute\":true,\"name\":\"Pads\"}");
+    check (tracks (song)[0]["name"] == "Pads" && (bool) tracks (song)[0]["mute"]
+             && near (tracks (song)[0]["volume"], -6), "track settings");
+    run (song, "setTrack", "{\"track\":" + track + ",\"mute\":false}");
+
+    run (song, "seek", R"({"beat":6})");
+    check (near (transportState (song)["beat"], 6), "seek moves the playhead");
+    run (song, "seek", R"({"beat":0})");
+
+    const auto wav = dir.getChildFile ("out.wav");
+    song.exportWav (wav);
+    const auto loud = peak (wav);
+    check (loud > 0.01f, "export has sound");
+
+    run (song, "setSong", R"({"masterVolume":-40})");
+    song.exportWav (dir.getChildFile ("quiet.wav"));
+    check (peak (dir.getChildFile ("quiet.wav")) < loud * 0.1f, "export follows master volume");
+
+    song.saveAs (dir.getChildFile ("My Song.hforge"));
+    check (dir.getChildFile ("My Song/My Song.hforge").existsAsFile(), "save makes a project folder");
+    check (! song.hasUnsavedChanges(), "saved song is clean");
+
+    const auto before = juce::JSON::toString (tracks (song));
+    song.createNew();
+    song.open (dir.getChildFile ("My Song/My Song.hforge"));
+    check (juce::JSON::toString (tracks (song)) == before, "reopen gives the same song");
+
+    // changing the sound, and undoing it
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    auto t = q (tracks (song)[0]["id"]);
+    const auto organName = tracks (song)[0]["name"].toString();
+    run (song, "setTrack", "{\"track\":" + t + ",\"instrument\":\"" + font + "0:60\"}");
+    check (tracks (song)[0]["instrument"] == font + "0:60" && tracks (song)[0]["name"] != organName,
+           "changing the instrument renames the track");
+    run (song, "undo");
+    check (tracks (song)[0]["instrument"] == organ && tracks (song)[0]["name"] == organName, "undo brings the old sound back");
+
+    // every kind of sound actually plays, drum kits too
+    for (auto& id : { font + "0:0", font + "0:60", font + "0:33", font + "128:0" })
+    {
+        song.createNew();
+        run (song, "addTrack", "{\"instrument\":\"" + id + "\"}");
+        const auto tr = q (tracks (song)[0]["id"]);
+        run (song, "addClip", "{\"track\":" + tr + ",\"start\":0,\"length\":4}");
+        run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+               + ",\"notes\":[{\"pitch\":38,\"start\":0,\"length\":2,\"velocity\":110},"
+                 "{\"pitch\":60,\"start\":2,\"length\":2,\"velocity\":110}]}");
+        const auto out = dir.getChildFile ("inst.wav");
+        song.exportWav (out);
+        const auto level = peak (out);
+        std::cout << "      " << findInstrument (id).name << " peak " << level << std::endl;
+        check (level > 0.02f && level < 1.0f, "instrument is audible and not clipping");
+    }
+
+    // chords go into one growing clip
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    t = q (tracks (song)[0]["id"]);
+    auto chord = [&] (int start)
+    {
+        run (song, "addChord", "{\"track\":" + t + ",\"start\":" + juce::String (start) + ",\"length\":4,\"notes\":["
+               "{\"pitch\":60,\"start\":0,\"length\":4,\"velocity\":100},"
+               "{\"pitch\":64,\"start\":0,\"length\":4,\"velocity\":100},"
+               "{\"pitch\":67,\"start\":0,\"length\":4,\"velocity\":100}]}");
+    };
+    chord (0);
+    chord (4);
+    check (clips (song, 0).size() == 1 && near (clips (song, 0)[0]["length"], 8)
+             && clips (song, 0)[0]["notes"].size() == 6, "chords extend the clip");
+    chord (16);
+    check (clips (song, 0).size() == 2 && near (clips (song, 0)[1]["start"], 16), "a chord further along makes a clip");
+    check (throws ([&] { chord (14); }), "a chord running into another clip errors");
+    check (clips (song, 0).size() == 2, "and changes nothing");
+
+    // hearing notes plays them in rhythm, like the chord pads do with a playing style
+    {
+        struct Heard : te::AudioTrack::Listener
+        {
+            std::vector<std::pair<double, bool>> notes;     // ms, was a note on
+            const double from = juce::Time::getMillisecondCounterHiRes();
+
+            void recordedMidiMessageSentToPlugins (te::AudioTrack&, const juce::MidiMessage&) override {}
+
+            void injectLiveMidiMessage (te::AudioTrack&, const te::MidiMessageWithSource& m, bool& used) override
+            {
+                used = true;
+                notes.push_back ({ juce::Time::getMillisecondCounterHiRes() - from, m.isNoteOn() });
+            }
+        } heard;
+
+        auto track = te::getAudioTracks (song.edit())[0];
+        track->addListener (&heard);
+        run (song, "preview", "{\"track\":" + t + ",\"notes\":["      // two stabs at 120 bpm: 0.25 s and 0.75 s
+               "{\"pitch\":60,\"start\":0.5,\"length\":0.5,\"velocity\":95},"
+               "{\"pitch\":60,\"start\":1.5,\"length\":0.5,\"velocity\":95}]}");
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (1500);
+        track->removeListener (&heard);
+
+        auto around = [&] (int i, double ms, bool on)
+        {
+            return heard.notes[(size_t) i].second == on && std::abs (heard.notes[(size_t) i].first - ms) < 120;
+        };
+
+        check (heard.notes.size() == 4 && around (0, 250, true) && around (1, 500, false)
+                 && around (2, 750, true) && around (3, 1000, false), "notes are heard in their rhythm");
+    }
+
+    clip = q (clips (song, 0)[0]["id"]);
+    auto got = [&] { return clips (song, 0)[0]["notes"]; };
+    const auto use = [&] (const juce::String& indices) { return "{\"clip\":" + clip + ",\"indices\":" + indices; };
+
+    run (song, "arpeggiate", use ("[0,1,2]") + ",\"rate\":0.5,\"pattern\":\"up\"}");
+    check (got().size() == 11 && near (got()[0]["pitch"], 60) && near (got()[1]["pitch"], 64)
+             && near (got()[1]["start"], 0.5), "arpeggiate steps through the chord");
+    run (song, "undo");
+    check (got().size() == 6, "undo arpeggio");
+
+    run (song, "strum", use ("[]") + ",\"down\":false}");
+    check (near (got()[0]["start"], 0) && (double) got()[1]["start"] > 0.05
+             && (double) got()[2]["start"] > (double) got()[1]["start"], "strum staggers low to high");
+    run (song, "undo");
+
+    run (song, "humanize", use ("[]") + "}");
+    bool close = true;
+    for (int i = 0; i < got().size(); ++i)
+        close = close && std::abs ((int) got()[i]["velocity"] - 100) <= 12
+                      && std::fmod ((double) got()[i]["start"] + 0.05, 4.0) < 0.09;
+    check (close, "humanize only nudges");
+    run (song, "undo");
+
+    run (song, "setNotes", "{\"clip\":" + clip + ",\"notes\":[{\"index\":0,\"pitch\":61,\"start\":0,\"length\":1,\"velocity\":50}]}");
+    run (song, "snapToKey", use ("[]") + ",\"root\":0,\"minor\":false}");
+    check (near (got()[0]["pitch"], 60), "snap to key moves C# to C");
+
+    run (song, "removeNotes", use ("[0,1]") + "}");
+    check (got().size() == 4, "remove several notes at once");
+    run (song, "removeNotes", use ("[]") + "}");
+    check (got().size() == 4, "removing nothing removes nothing");
+    run (song, "addNotes", "{\"clip\":" + clip + ",\"notes\":[{\"pitch\":72,\"start\":0,\"length\":1,\"velocity\":90},"
+                           "{\"pitch\":72,\"start\":1,\"length\":1,\"velocity\":90}]}");
+    juce::StringArray high;
+    for (int i = 0; i < got().size(); ++i)
+        if ((int) got()[i]["pitch"] == 72) high.add (juce::String (i));
+    run (song, "glue", use ("[" + high.joinIntoString (",") + "]") + "}");
+    check (got().size() == 5, "glue joins notes");
+    check (throws ([&] { run (song, "removeNotes", use ("[99]") + "}"); }), "missing note errors");
+
+    // effects
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    t = q (tracks (song)[0]["id"]);
+    run (song, "addClip", "{\"track\":" + t + ",\"start\":0,\"length\":4}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":1,\"velocity\":100}]}");
+
+    auto render = [&] (const char* name)
+    {
+        const auto out = dir.getChildFile (name);
+        song.exportWav (out);
+        return audio (out);
+    };
+    auto effects = [&] { return tracks (song)[0]["effects"]; };
+    auto set = [&] (const juce::String& fx, const char* setting, double value)
+    {
+        run (song, "setEffect", "{\"effect\":" + fx + ",\"setting\":\"" + setting + "\",\"value\":" + juce::String (value) + "}");
+    };
+    const auto dry = render ("dry.wav");
+    check (difference (dry, render ("dry2.wav")) < 0.001f, "rendering twice sounds the same");
+    check (songState (song)["effectTypes"].size() == 19, "all the built in effects to pick from");
+
+    for (int i = 0; i < songState (song)["effectTypes"].size(); ++i)
+    {
+        const auto type = songState (song)["effectTypes"][i]["type"].toString();
+        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"" + type + "\"}");
+        const auto fx = q (effects()[0]["id"]);
+
+        if (effects()[0]["name"] == "EQ")    // flat until you move something
+            set (fx, "loGain", 15);
+
+        if (effects()[0]["name"] == "Compressor")    // one quiet organ note needs a low threshold
+            set (fx, "threshold", 0.02);
+
+        const auto changed = difference (dry, render ("fx.wav"));
+        std::cout << "      " << effects()[0]["name"].toString() << " changes the sound by " << changed << std::endl;
+        // one organ note has no esses and is already mono, so those two only get loaded
+        if (effects()[0]["name"] != "De-esser" && effects()[0]["name"] != "Widener")
+            check (changed > 0.01f, "effect changes the sound");
+
+        run (song, "setEffect", "{\"effect\":" + fx + ",\"enabled\":false}");
+        check (! (bool) effects()[0]["enabled"] && difference (dry, render ("off.wav")) < 0.002f, "turned off is clean");
+
+        run (song, "removeEffect", "{\"effect\":" + fx + "}");
+        check (effects().size() == 0, "remove effect");
+    }
+
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"reverb\"}");
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"delay\"}");
+    check (effects().size() == 2 && effects()[0]["name"] == "Reverb" && effects()[1]["name"] == "Delay",
+           "effects stack in the order added");
+
+    auto fx = q (effects()[0]["id"]);
+    const auto before1 = render ("before.wav");
+    check (throws ([&] { set (fx, "bananas", 1.0); }), "unknown setting errors");
+    set (fx, "wet", 1.0);
+    check (near (effects()[0]["settings"][2]["value"], 1.0) && difference (before1, render ("after.wav")) > 0.01f,
+           "changing a setting changes the sound");
+    run (song, "undo");
+    check (near (effects()[0]["settings"][2]["value"], 0.33) && difference (before1, render ("undone.wav")) < 0.002f,
+           "undo puts the setting and the sound back");
+    set (fx, "wet", 50.0);
+    check (near (effects()[0]["settings"][2]["value"], 1.0), "settings stay in range");
+
+    run (song, "undo");
+    run (song, "undo");     // takes the delay off again
+    check (effects().size() == 1, "undo removes an added effect");
+    run (song, "redo");
+    check (effects().size() == 2, "redo brings it back");
+
+    set (fx, "roomSize", 0.9);
+    const auto withEffects = juce::JSON::toString (tracks (song));
+    const auto sounded = render ("kept.wav");
+    song.saveAs (dir.getChildFile ("Fx.hforge"));
+    song.createNew();
+    song.open (dir.getChildFile ("Fx/Fx.hforge"));
+    check (juce::JSON::toString (tracks (song)) == withEffects && difference (sounded, render ("reopened.wav")) < 0.002f,
+           "effects survive save and reopen");
+    check (throws ([&] { run (song, "addEffect", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"type\":\"volume\"}"); }),
+           "only real effects can be added");
+
+    // Airwindows knobs are stored by us, so check they stick
+    {
+        t = q (tracks (song)[0]["id"]);
+
+        while (effects().size() > 0)
+            run (song, "removeEffect", "{\"effect\":" + q (effects()[0]["id"]) + "}");
+
+        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"airwindows_density\"}");
+        const auto aw = q (effects()[0]["id"]);
+        auto drive = [&] { return effects()[0]["settings"][0]["value"]; };
+        const auto soft = render ("aw.wav");
+
+        set (aw, "knob_density", 0.9);
+        const auto hard = render ("awhard.wav");
+        check (near (drive(), 0.9) && difference (soft, hard) > 0.01f, "Airwindows knob changes the sound");
+        run (song, "undo");
+        check (near (drive(), 0.5) && difference (soft, render ("awundo.wav")) < 0.002f, "undo puts it back");
+        run (song, "redo");
+        check (difference (hard, render ("awredo.wav")) < 0.002f, "redo too");
+
+        song.save();
+        song.createNew();
+        song.open (dir.getChildFile ("Fx/Fx.hforge"));
+        check (near (drive(), 0.9) && difference (hard, render ("awopen.wav")) < 0.002f, "Airwindows survives reopening");
+
+        juce::String driveKey;
+        for (int i = 0; i < tracks (song)[0]["knobs"].size(); ++i)
+            if (tracks (song)[0]["knobs"][i]["name"] == "Saturation: Drive")
+                driveKey = tracks (song)[0]["knobs"][i]["key"].toString();
+
+        check (driveKey.isNotEmpty(), "Airwindows knobs can be automated");
+        t = q (tracks (song)[0]["id"]);
+        const auto line = "{\"track\":" + t + ",\"key\":\"" + driveKey + "\",";
+        run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0}]}");
+        check (difference (hard, render ("awline.wav")) > 0.01f, "the line drives it");
+        run (song, "enableAutomation", line + "\"enabled\":false}");
+        check (difference (hard, render ("awoff.wav")) < 0.002f, "switched off goes back to the knob");
+        run (song, "enableAutomation", line + "\"enabled\":true}");
+        render ("awon.wav");
+        run (song, "setAutomation", line + "\"points\":[]}");
+        check (difference (hard, render ("awgone.wav")) < 0.002f, "removed line goes back to the knob");
+    }
+
+    // VST3 plugins
+    auto& known = engine->getPluginManager().knownPluginList;
+    known.clear();
+    {
+        // the built file sits three folders inside the .vst3 bundle
+        auto folderOf = [] (const char* file)
+        {
+            return juce::File (file).getParentDirectory().getParentDirectory().getParentDirectory().getParentDirectory();
+        };
+        juce::FileSearchPath where;
+        where.add (folderOf (TEST_SYNTH_FILE));
+        where.add (folderOf (TEST_GAIN_FILE));
+        check (scanPlugins (*engine, where).isEmpty(), "scan finds nothing broken");
+    }
+    check (knownPlugins (*engine, true).size() == 1 && knownPlugins (*engine, false).size() == 1, "one synth and one effect found");
+    const auto synthId = pluginId (knownPlugins (*engine, true)[0]);
+    const auto gainId = pluginId (knownPlugins (*engine, false)[0]);
+    check (songState (song)["instruments"].size() == (int) instruments().size() + 1
+             && songState (song)["effectTypes"].size() == 20, "plugins show up in the lists");
+
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":" + q (synthId) + "}");
+    t = q (tracks (song)[0]["id"]);
+    check (tracks (song)[0]["name"] == "HForgeTestSynth" && tracks (song)[0]["instrument"] == synthId
+             && tracks (song)[0]["plugin"].toString().isNotEmpty() && tracks (song)[0]["effects"].size() == 0,
+           "VST3 instrument track");
+    run (song, "addClip", "{\"track\":" + t + ",\"start\":0,\"length\":4}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":4,\"velocity\":100}]}");
+    const auto beep = render ("beep.wav");
+    check (beep.getMagnitude (0, beep.getNumSamples()) > 0.05f, "VST3 instrument makes sound");
+
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + "}");
+    check (effects().size() == 1 && effects()[0]["name"] == "HForgeTestGain" && (bool) effects()[0]["isPlugin"], "VST3 effect");
+    const auto quieter = render ("quieter.wav");
+    check (quieter.getMagnitude (0, quieter.getNumSamples()) < 0.7f * beep.getMagnitude (0, beep.getNumSamples()),
+           "VST3 effect changes the sound");
+    check (throws ([&] { set (q (effects()[0]["id"]), "level", 1); }), "VST3 knobs are set in its own window");
+    run (song, "openPlugin", "{\"plugin\":" + q (effects()[0]["id"]) + "}");
+
+    run (song, "setTrack", "{\"track\":" + t + ",\"instrument\":\"" + organ + "\"}");
+    check (tracks (song)[0]["instrument"] == organ && tracks (song)[0]["name"] == "Pipe Organ" && effects().size() == 1,
+           "swap VST3 instrument for a SoundFont");
+    run (song, "undo");
+    check (tracks (song)[0]["instrument"] == synthId, "undo brings the VST3 instrument back");
+
+    song.saveAs (dir.getChildFile ("Vst.hforge"));
+    song.createNew();
+    song.open (dir.getChildFile ("Vst/Vst.hforge"));
+    check (tracks (song)[0]["instrument"] == synthId && effects().size() == 1 && tracks (song)[0]["error"].toString().isEmpty()
+             && difference (quieter, render ("vstopen.wav")) < 0.01f, "VST3s survive save and reopen");
+    check (throws ([&] { run (song, "addTrack", R"({"instrument":"vst3:nope"})"); }) && tracks (song).size() == 1,
+           "missing plugin errors");
+
+    // automation
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    t = q (tracks (song)[0]["id"]);
+    run (song, "addClip", "{\"track\":" + t + ",\"start\":0,\"length\":8}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":8,\"velocity\":100}]}");
+    const auto flat = render ("flat.wav");
+    const auto volumeKey = q (tracks (song)[0]["knobs"][0]["key"]);
+    check (tracks (song)[0]["knobs"][0]["name"] == "Volume" && tracks (song)[0]["knobs"][1]["name"] == "Pan"
+             && tracks (song)[0]["automation"].size() == 0, "volume and pan can be automated");
+
+    auto draw = [&] (const juce::String& key, const char* pts)
+    {
+        run (song, "setAutomation", "{\"track\":" + t + ",\"key\":" + key + ",\"points\":" + pts + "}");
+    };
+    auto rms = [] (const juce::AudioBuffer<float>& b, double fromPart, double toPart)
+    {
+        const int from = (int) (fromPart * b.getNumSamples());
+        return b.getRMSLevel (0, from, (int) (toPart * b.getNumSamples()) - from);
+    };
+    auto lines = [&] { return tracks (song)[0]["automation"]; };
+
+    draw (volumeKey, R"([{"beat":4,"value":0},{"beat":0,"value":0.8}])");    // 170 bpm default doesn't matter here
+    check (lines().size() == 1 && lines()[0]["points"].size() == 2 && near (lines()[0]["points"][0]["beat"], 0)
+             && near (lines()[0]["points"][1]["beat"], 4) && near (lines()[0]["points"][0]["value"], 0.8), "points stored in order");
+    const auto faded = render ("faded.wav");
+    std::cout << "      loudness " << rms (flat, 0.25, 0.35) << " -> " << rms (faded, 0.55, 0.65) << std::endl;
+    check (rms (faded, 0.45, 0.6) < 0.1f * rms (flat, 0.45, 0.6), "volume line fades the track out");
+
+    run (song, "enableAutomation", "{\"track\":" + t + ",\"key\":" + volumeKey + ",\"enabled\":false}");
+    check (! (bool) lines()[0]["enabled"] && difference (flat, render ("bypass.wav")) < 0.01f, "switched off line is ignored");
+    run (song, "enableAutomation", "{\"track\":" + t + ",\"key\":" + volumeKey + ",\"enabled\":true}");
+    check (difference (faded, render ("on.wav")) < 0.01f, "switched back on");
+
+    run (song, "setSong", R"({"bpm":60})");
+    check (near (lines()[0]["points"][1]["beat"], 4), "points stay on their beats when tempo changes");
+    run (song, "undo");
+
+    draw (volumeKey, "[]");
+    check (lines().size() == 0 && difference (flat, render ("gone.wav")) < 0.01f, "removing the line restores the knob");
+    run (song, "undo");
+    check (lines().size() == 1 && difference (faded, render ("back.wav")) < 0.01f, "undo brings the line back");
+
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"reverb\"}");
+    juce::String wetKey;
+    for (int i = 0; i < tracks (song)[0]["knobs"].size(); ++i)
+        if (tracks (song)[0]["knobs"][i]["name"].toString().startsWith ("Reverb: Wet"))
+            wetKey = q (tracks (song)[0]["knobs"][i]["key"]);
+    check (wetKey.isNotEmpty(), "effect knobs listed");
+    const auto steady = render ("steady.wav");
+    draw (wetKey, R"([{"beat":0,"value":1},{"beat":8,"value":1}])");
+    check (difference (steady, render ("wetline.wav")) > 0.01f && near (effects()[0]["settings"][2]["value"], 0.33),
+           "effect line changes the sound, not the slider");
+
+    run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + "}");
+    juce::String levelKey;
+    for (int i = 0; i < tracks (song)[0]["knobs"].size(); ++i)
+        if (tracks (song)[0]["knobs"][i]["name"].toString() == "HForgeTestGain: Level")
+            levelKey = q (tracks (song)[0]["knobs"][i]["key"]);
+    check (levelKey.isNotEmpty(), "plugin knobs listed");
+    draw (levelKey, R"([{"beat":0,"value":0}])");
+    const auto muted = render ("plugline.wav");
+    check (rms (muted, 0.1, 0.5) < 0.01f, "plugin knob line works");
+
+    const auto kept = juce::JSON::toString (lines());
+    song.saveAs (dir.getChildFile ("Auto.hforge"));
+    song.createNew();
+    song.open (dir.getChildFile ("Auto/Auto.hforge"));
+    check (juce::JSON::toString (lines()) == kept && rms (render ("autoopen.wav"), 0.1, 0.5) < 0.01f,
+           "automation survives save and reopen");
+    check (throws ([&] { draw (q ("1/bananas"), "[]"); }), "unknown knob errors");
+
+    // MIDI import
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote (480);
+    juce::MidiMessageSequence notes;
+    notes.addEvent (juce::MidiMessage::tempoMetaEvent (500000), 0);
+    notes.addEvent (juce::MidiMessage::noteOn (1, 64, (juce::uint8) 90), 0);
+    notes.addEvent (juce::MidiMessage::noteOff (1, 64), 960);
+    notes.updateMatchedPairs();
+    midi.addTrack (notes);
+    const auto mid = dir.getChildFile ("in.mid");
+    {
+        juce::FileOutputStream out (mid);
+        midi.writeTo (out);
+    }
+
+    song.createNew();
+    song.importMidi (mid);
+    check (tracks (song).size() == 1 && clips (song, 0)[0]["notes"].size() == 1
+             && near (clips (song, 0)[0]["notes"][0]["length"], 2), "MIDI import brings notes");
+    check (near (songState (song)["bpm"], 120), "empty song takes the file's tempo");
+
+    const auto junk = dir.getChildFile ("junk.mid");
+    junk.replaceWithText ("not midi");
+    const auto untouched = juce::JSON::toString (tracks (song));
+    check (throws ([&] { song.importMidi (junk); }), "broken MIDI errors");
+    check (juce::JSON::toString (tracks (song)) == untouched, "broken MIDI leaves the song alone");
+    check (throws ([&] { song.open (junk); }), "opening a non-song errors");
+
+    std::cout << (failures == 0 ? "ALL PASSED" : "FAILURES: " + std::to_string (failures)) << std::endl;
+    return failures == 0 ? 0 : 1;
+}

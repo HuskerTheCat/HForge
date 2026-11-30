@@ -1,0 +1,38 @@
+import { send } from './bridge';
+import { button, el, iconButton, slider } from './dom';
+import { icon } from './icons';
+import { keyPicker } from './keys';
+import { seek } from './playhead';
+import { view } from './view';
+
+function number(value: number, min: number, max: number, commit: (v: number) => void) {
+  const input = el('input', { type: 'number', min, max, value: String(value) });
+  input.onchange = () => commit(Number(input.value));
+  return input;
+}
+
+export function transportBar() {
+  const { song } = view;
+  const set = (change: object) => send('setSong', change);
+  const bar = song.beatsPerBar;
+
+  return el('footer', {},
+    el('label', { className: 'master' }, 'Master',
+      slider(-60, 6, 0.5, song.masterVolume, 'Master volume', masterVolume => set({ masterVolume }))),
+    el('div', { className: 'transport' },
+      el('span', { id: 'clock', textContent: '00:00.0' }),
+      el('div', { className: 'group' },
+        iconButton(icon('play'), 'Play (Space)', () => send('play'), { id: 'play' }),
+        iconButton(icon('stop'), 'Stop (Space)', () => send('stop')),
+        iconButton(icon('start'), 'Back to start (Home)', () => seek(0)),
+        iconButton(icon('back'), 'Back a bar (←)', () => seek((Math.ceil(view.beat / bar - 0.001) - 1) * bar)),
+        iconButton(icon('forward'), 'Forward a bar (→)', () => seek((Math.floor(view.beat / bar + 0.001) + 1) * bar))),
+      iconButton(icon('loop'), 'Loop', () => set({ loopOn: !song.loopOn }), { className: song.loopOn ? 'on' : '' }),
+      keyPicker(),
+      el('label', {}, number(Math.round(song.bpm), 20, 300, bpm => set({ bpm })), 'bpm'),
+      el('label', {}, number(bar, 1, 16, beatsPerBar => set({ beatsPerBar })), '/ 4'),
+      iconButton(icon('metronome'), 'Metronome', () => set({ metronome: !song.metronome }),
+        { className: song.metronome ? 'on' : '' })),
+    el('span', {}),
+  );
+}

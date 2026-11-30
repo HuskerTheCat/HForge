@@ -1,0 +1,36 @@
+#pragma once
+#include <juce_gui_extra/juce_gui_extra.h>
+#include "PluginWindow.h"
+#include "Song.h"
+
+// The window contents: a web view showing the screen, wired to the song.
+class MainView : public juce::Component,
+                 private juce::Timer
+{
+public:
+    MainView();
+
+    // Runs `then` straight away, or after asking about unsaved changes.
+    void ifSafeToDiscard (std::function<void()> then);
+
+    void resized() override;
+
+private:
+    void handle (const juce::String& command, const juce::var& args);
+    void chooseFile (const juce::String& title, const juce::String& pattern, bool saving,
+                     std::function<void (juce::File)>);
+    void save (std::function<void()> then);
+    void report (const std::function<void()>& action);   // runs it, shows any error
+    void attempt (const std::function<void()>&);    // shows any error on screen
+    void sendState();
+    void showAudioSettings();
+    void timerCallback() override;
+
+    std::optional<juce::WebBrowserComponent::Resource> resource (const juce::String& path);
+    juce::WebBrowserComponent::Options browserOptions();
+
+    std::unique_ptr<hforge::te::Engine> engine { hforge::makeEngine ("HForge", std::make_unique<AppUI>()) };
+    hforge::Song song { *engine };
+    juce::WebBrowserComponent browser;
+    std::unique_ptr<juce::FileChooser> chooser;
+};

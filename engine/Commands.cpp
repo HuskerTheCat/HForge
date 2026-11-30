@@ -1,0 +1,544 @@
+#include "Commands.h"
+#include "Automation.h"
+#include "Effects.h"
+#include "Instruments.h"
+#include "MidiTools.h"
+#include "Plugins.h"
+
+namespace hforge
+{
+namespace
+{
+    void fail (const juce::String& message)
+    {
+        throw std::runtime_error (message.toStdString());
+    }
+
+    // ---- reading arguments ----
+    juce::var need (const juce::var& args, const char* key)
+    {
+        if (! args.hasProperty (key))
+            fail (juce::String ("Missing ") + key);
+
+        return args[key];
+    }
+
+    double num (const juce::var& args, const char* key)
+    {
+        const auto v = need (args, key);
+
+        if (! (v.isInt() || v.isInt64() || v.isDouble()) || ! std::isfinite ((double) v))
+            fail (juce::String (key) + " must be a number");
+
+        return v;
+    }
+
+    double atLeast (const juce::var& args, const char* key, double minimum)
+    {
+        const auto v = num (args, key);
+
+        if (v < minimum)
+            fail (juce::String (key) + " is too small");
+
+        return v;
+    }
+
+    const juce::Array<juce::var>& list (const juce::var& args, const char* key)
+    {
+        need (args, key);
+
+        if (auto array = args[key].getArray())
+            return *array;
+
+        fail (juce::String (key) + " must be a list");
+        std::abort();
+    }
+
+    // ---- finding things ----
+    te::AudioTrack& findTrack (Song& song, const juce::var& args)
+    {
+        const auto id = need (args, "track").toString();
+
+        for (auto track : te::getAudioTracks (song.edit()))
+            if (track->itemID.toString() == id)
+                return *track;
+
+        fail ("That track is gone");
+        std::abort();
+    }
+
+    te::MidiClip& findClip (Song& song, const juce::var& args)
+    {
+        const auto id = need (args, "clip").toString();
+
+        for (auto track : te::getAudioTracks (song.edit()))
+            for (auto clip : track->getClips())
+                if (clip->itemID.toString() == id)
+                    if (auto midi = dynamic_cast<te::MidiClip*> (clip))
+                        return *midi;
+
+        fail ("That clip is gone");
+        std::abort();
+    }
+
+    te::MidiNote& findNote (te::MidiClip& clip, const juce::var& args)
+    {
+        const int index = (int) num (args, "note");
+        const auto& notes = clip.getSequence().getNotes();
+
+        if (index < 0 || index >= notes.size())
+            fail ("That note is gone");
+
+        return *notes[index];
+    }
+
+    te::TimePosition timeAt (te::Edit& edit, double beat)
+    {
+        return edit.tempoSequence.toTime (te::BeatPosition::fromBeats (beat));
+    }
+
+    te::TimeRange timeRange (te::Edit& edit, double start, double length)
+    {
+        return { timeAt (edit, start), timeAt (edit, start + length) };
+    }
+
+    constexpr double shortest = 1.0 / 16.0;     // beats
+
+    // ---- tracks ----
+    void addTrack (Song& song, const juce::var& a)
+    {
+        song.addTrack (need (a, "instrument").toString());
+    }
+
+    void removeTrack (Song& song, const juce::var& a)
+    {
+        song.edit().deleteTrack (&findTrack (song, a));
+    }
+
+    void setTrack (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+        auto mixer = track.getVolumePlugin();
+
+        if (a.hasProperty ("name"))   track.setName (a["name"].toString());
+        if (a.hasProperty ("mute"))   track.setMute ((bool) a["mute"]);
+        if (a.hasProperty ("solo"))   track.setSolo ((bool) a["solo"]);
+        if (a.hasProperty ("volume")) mixer->setVolumeDb ((float) num (a, "volume"));
+        if (a.hasProperty ("pan"))    mixer->setPan ((float) num (a, "pan"));
+        if (a.hasProperty ("instrument")) changeInstrument (track, a["instrument"].toString());
+    }
+
+    // ---- effects ----
+    te::Plugin& findEffect (Song& song, const juce::var& args)
+    {
+        const auto id = need (args, "effect").toString();
+
+        for (auto track : te::getAudioTracks (song.edit()))
+            for (auto plugin : track->pluginList)
+                if (plugin->itemID.toString() == id && isEffect (*plugin))
+                    return *plugin;
+
+        fail ("That effect is gone");
+        std::abort();
+    }
+
+    void addTrackEffect (Song& song, const juce::var& a)
+    {
+        addEffect (findTrack (song, a), need (a, "type").toString());
+    }
+
+    void removeEffect (Song& song, const juce::var& a)
+    {
+        findEffect (song, a).deleteFromParent();
+    }
+
+    void setEffect (Song& song, const juce::var& a)
+    {
+        auto& effect = findEffect (song, a);
+
+        if (a.hasProperty ("setting") && effectTypeOf (effect) == nullptr) fail ("Use the plugin's own window");
+        if (a.hasProperty ("setting")) setEffectValue (effect, a["setting"].toString(), (float) num (a, "value"));
+        if (a.hasProperty ("enabled")) effect.setEnabled ((bool) a["enabled"]);
+    }
+
+    // ---- plugin windows ----
+    void openPlugin (Song& song, const juce::var& a)
+    {
+        const auto id = need (a, "plugin").toString();
+
+        for (auto track : te::getAudioTracks (song.edit()))
+            for (auto plugin : track->pluginList)
+                if (plugin->itemID.toString() == id)
+                    return plugin->showWindowExplicitly();
+
+        fail ("That plugin is gone");
+    }
+
+    // ---- automation ----
+    void setAutomation (Song& song, const juce::var& a)
+    {
+        auto knob = findKnob (findTrack (song, a), need (a, "key").toString());
+        std::vector<Point> next;
+
+        for (auto& p : list (a, "points"))
+            next.push_back ({ atLeast (p, "beat", 0), (float) num (p, "value") });
+
+        setPoints (*knob.parameter, next);
+    }
+
+    void enableAutomation (Song& song, const juce::var& a)
+    {
+        auto knob = findKnob (findTrack (song, a), need (a, "key").toString());
+        setLineEnabled (*knob.parameter, (bool) need (a, "enabled"));
+    }
+
+    // ---- clips ----
+    void addClip (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+        const auto range = timeRange (song.edit(), atLeast (a, "start", 0), atLeast (a, "length", shortest));
+
+        if (track.insertMIDIClip (track.getName(), range, nullptr) == nullptr)
+            fail ("Couldn't add a clip");
+    }
+
+    void moveClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        const auto start = atLeast (a, "start", 0);
+        auto& target = findTrack (song, a);
+
+        if (clip.getTrack() != &target && ! clip.moveTo (target))
+            fail ("Couldn't move the clip there");
+
+        clip.setStart (timeAt (song.edit(), start), false, true);
+    }
+
+    // Dragging a clip longer than its notes makes it loop, like Soundtrap.
+    void resizeClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        const auto length = atLeast (a, "length", shortest);
+        const auto oldLength = clip.getLengthInBeats().inBeats();
+
+        if (! clip.isLooping() && length > oldLength)
+            clip.setLoopRangeBeats ({ te::BeatPosition(), te::BeatDuration::fromBeats (oldLength) });
+
+        const auto start = clip.getStartBeat().inBeats();
+        clip.setEnd (timeAt (song.edit(), start + length), true);
+    }
+
+    void duplicateClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        auto track = dynamic_cast<te::AudioTrack*> (clip.getTrack());
+
+        auto state = clip.state.createCopy();
+        song.edit().createNewItemID().writeID (state, nullptr);
+
+        auto copy = track->insertClipWithState (state);
+
+        if (copy == nullptr)
+            fail ("Couldn't copy the clip");
+
+        copy->setStart (clip.getPosition().getEnd(), false, true);
+    }
+
+    void splitClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        const auto beat = num (a, "beat");
+
+        if (beat <= clip.getStartBeat().inBeats() || beat >= clip.getEndBeat().inBeats())
+            fail ("Put the playhead inside the clip to split it");
+
+        auto track = dynamic_cast<te::ClipTrack*> (clip.getTrack());
+
+        if (track->splitClip (clip, timeAt (song.edit(), beat)) == nullptr)
+            fail ("Couldn't split the clip");
+    }
+
+    void removeClip (Song& song, const juce::var& a)
+    {
+        findClip (song, a).removeFromParent();
+    }
+
+    // ---- notes (positions are beats inside the clip) ----
+    struct NoteArgs
+    {
+        int pitch, velocity;
+        te::BeatPosition start;
+        te::BeatDuration length;
+    };
+
+    NoteArgs readNote (const juce::var& a)
+    {
+        return { juce::jlimit (0, 127, (int) num (a, "pitch")),
+                 juce::jlimit (1, 127, (int) num (a, "velocity")),
+                 te::BeatPosition::fromBeats (atLeast (a, "start", 0)),
+                 te::BeatDuration::fromBeats (atLeast (a, "length", shortest)) };
+    }
+
+    te::MidiNote* noteAt (te::MidiClip& clip, int index)
+    {
+        const auto& notes = clip.getSequence().getNotes();
+
+        if (index < 0 || index >= notes.size())
+            fail ("That note is gone");
+
+        return notes[index];
+    }
+
+    // The notes named in "indices", or every note when it's empty.
+    // Look them all up before changing any, editing re-sorts the clip.
+    midiTools::Notes chosen (te::MidiClip& clip, const juce::var& a)
+    {
+        midiTools::Notes notes;
+
+        for (auto& index : list (a, "indices"))
+            notes.add (noteAt (clip, (int) index));
+
+        if (notes.isEmpty())
+            notes = clip.getSequence().getNotes();
+
+        return notes;
+    }
+
+    void insertNotes (te::MidiClip& clip, const juce::var& a, double shift, juce::UndoManager* um)
+    {
+        std::vector<NoteArgs> notes;    // read them all first so a bad one changes nothing
+
+        for (auto& item : list (a, "notes"))
+            notes.push_back (readNote (item));
+
+        for (auto& n : notes)
+            clip.getSequence().addNote (n.pitch, n.start + te::BeatDuration::fromBeats (shift),
+                                        n.length, n.velocity, 0, um);
+    }
+
+    void addNotes (Song& song, const juce::var& a)
+    {
+        insertNotes (findClip (song, a), a, 0, &song.edit().getUndoManager());
+    }
+
+    void setNotes (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        std::vector<std::pair<te::MidiNote*, NoteArgs>> changes;
+
+        for (auto& item : list (a, "notes"))
+            changes.push_back ({ noteAt (clip, (int) num (item, "index")), readNote (item) });
+
+        auto um = &song.edit().getUndoManager();
+
+        for (auto& [note, n] : changes)
+        {
+            note->setNoteNumber (n.pitch, um);
+            note->setStartAndLength (n.start, n.length, um);
+            note->setVelocity (n.velocity, um);
+        }
+    }
+
+    void removeNotes (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+
+        if (list (a, "indices").isEmpty())
+            return;
+
+        for (auto note : chosen (clip, a))
+            clip.getSequence().removeNote (*note, &song.edit().getUndoManager());
+    }
+
+    void quantize (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        midiTools::quantize (chosen (clip, a), atLeast (a, "grid", shortest), &song.edit().getUndoManager());
+    }
+
+    void humanize (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        midiTools::humanize (chosen (clip, a), juce::Random::getSystemRandom(), &song.edit().getUndoManager());
+    }
+
+    void strum (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        midiTools::strum (chosen (clip, a), (bool) need (a, "down"), &song.edit().getUndoManager());
+    }
+
+    void glue (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        midiTools::glue (clip.getSequence(), chosen (clip, a), &song.edit().getUndoManager());
+    }
+
+    void snapToKey (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        midiTools::snapToKey (chosen (clip, a), (int) num (a, "root"), (bool) need (a, "minor"),
+                              &song.edit().getUndoManager());
+    }
+
+    void arpeggiate (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        midiTools::arpeggiate (clip.getSequence(), chosen (clip, a), atLeast (a, "rate", shortest),
+                               need (a, "pattern").toString(), &song.edit().getUndoManager());
+    }
+
+    // Writes a chord (or a rhythm of it) at a spot on a track, growing or making
+    // a clip so there's somewhere to put it.
+    void addChord (Song& song, const juce::var& a)
+    {
+        auto& edit = song.edit();
+        auto& track = findTrack (song, a);
+        const auto start = atLeast (a, "start", 0);
+        const auto end = start + atLeast (a, "length", shortest);
+        constexpr double slack = 0.001;
+
+        te::MidiClip* target = nullptr;
+
+        for (auto clip : track.getClips())
+        {
+            const auto from = clip->getStartBeat().inBeats();
+            const auto to = clip->getEndBeat().inBeats();
+            const bool covers = from <= start + slack && start < to - slack;
+            const bool leadsIn = std::abs (to - start) < slack && ! clip->isLooping();
+
+            if (covers || (leadsIn && target == nullptr))
+                target = dynamic_cast<te::MidiClip*> (clip);
+        }
+
+        if (target != nullptr && target->isLooping())
+            fail ("There's a looped clip there, move the playhead past it");
+
+        const auto freeFrom = target != nullptr ? target->getEndBeat().inBeats() : start;
+
+        for (auto clip : track.getClips())
+            if (clip != target && clip->getStartBeat().inBeats() < end - slack
+                && clip->getEndBeat().inBeats() > freeFrom + slack)
+                fail ("There's already a clip in the way");
+
+        if (target == nullptr)
+        {
+            target = track.insertMIDIClip (track.getName(), timeRange (edit, start, end - start), nullptr).get();
+
+            if (target == nullptr)
+                fail ("Couldn't add a clip");
+        }
+        else if (target->getEndBeat().inBeats() < end)
+        {
+            target->setEnd (timeAt (edit, end), true);
+        }
+
+        const auto shift = start - target->getStartBeat().inBeats() + target->getOffsetInBeats().inBeats();
+        insertNotes (*target, a, shift, &edit.getUndoManager());
+    }
+
+    // ---- whole song ----
+    void setSong (Song& song, const juce::var& a)
+    {
+        auto& edit = song.edit();
+        auto& transport = edit.getTransport();
+
+        if (a.hasProperty ("bpm"))
+        {
+            // keep the loop region on the same bars
+            const auto loop = edit.tempoSequence.toBeats (transport.getLoopRange());
+            edit.tempoSequence.getTempo (0)->setBpm (juce::jlimit (20.0, 300.0, num (a, "bpm")));
+            transport.setLoopRange (edit.tempoSequence.toTime (loop));
+        }
+
+        if (a.hasProperty ("beatsPerBar"))
+            edit.tempoSequence.getTimeSig (0)->numerator = juce::jlimit (1, 16, (int) num (a, "beatsPerBar"));
+
+        if (a.hasProperty ("masterVolume"))
+            edit.getMasterVolumePlugin()->setVolumeDb ((float) num (a, "masterVolume"));
+
+        if (a.hasProperty ("metronome"))
+            edit.clickTrackEnabled = (bool) a["metronome"];
+
+        if (a.hasProperty ("loopStart"))
+            transport.setLoopRange (timeRange (edit, atLeast (a, "loopStart", 0),
+                                               num (a, "loopEnd") - num (a, "loopStart")));
+
+        if (a.hasProperty ("loopOn"))
+            transport.looping = (bool) a["loopOn"];
+    }
+
+    // ---- undo and transport ----
+    void undo (Song& song, const juce::var&)    { song.edit().getUndoManager().undo(); applyAllSettings (song.edit()); }
+    void redo (Song& song, const juce::var&)    { song.edit().getUndoManager().redo(); applyAllSettings (song.edit()); }
+    void play (Song& song, const juce::var&)    { song.edit().getTransport().play (false); }
+    void stop (Song& song, const juce::var&)    { song.edit().getTransport().stop (false, false); }
+
+    void seek (Song& song, const juce::var& a)
+    {
+        song.edit().getTransport().setPosition (timeAt (song.edit(), atLeast (a, "beat", 0)));
+    }
+
+    void preview (Song& song, const juce::var& a)
+    {
+        std::vector<PreviewNote> notes;
+
+        for (auto& item : list (a, "notes"))
+        {
+            const auto n = readNote (item);
+            notes.push_back ({ n.pitch, n.start.inBeats(), n.length.inBeats(), n.velocity });
+        }
+
+        song.preview (findTrack (song, a), notes);
+    }
+
+    enum class Kind { edit, history, transport };
+
+    struct Command
+    {
+        void (*run) (Song&, const juce::var&);
+        Kind kind = Kind::edit;
+    };
+
+    const std::map<juce::String, Command> commands
+    {
+        { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
+        { "addEffect", { addTrackEffect } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
+        { "openPlugin", { openPlugin } },   { "setAutomation", { setAutomation } },
+        { "enableAutomation", { enableAutomation } },
+        { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },
+        { "duplicateClip", { duplicateClip } },                                   { "splitClip", { splitClip } },
+        { "removeClip", { removeClip } },   { "addNotes", { addNotes } },         { "setNotes", { setNotes } },
+        { "removeNotes", { removeNotes } }, { "quantize", { quantize } },         { "humanize", { humanize } },
+        { "strum", { strum } },             { "glue", { glue } },                 { "snapToKey", { snapToKey } },
+        { "arpeggiate", { arpeggiate } },   { "addChord", { addChord } },         { "setSong", { setSong } },
+        { "undo", { undo, Kind::history } },    { "redo", { redo, Kind::history } },
+        { "play", { play, Kind::transport } },  { "stop", { stop, Kind::transport } },
+        { "seek", { seek, Kind::transport } },  { "preview", { preview, Kind::transport } },
+    };
+}
+
+bool changesSong (const juce::String& name)
+{
+    const auto found = commands.find (name);
+    return found == commands.end() || found->second.kind != Kind::transport;
+}
+
+void runCommand (Song& song, const juce::String& name, const juce::var& args)
+{
+    const auto found = commands.find (name);
+
+    if (found == commands.end())
+        fail ("Unknown command " + name);
+
+    const auto& command = found->second;
+
+    if (command.kind == Kind::edit)
+        song.edit().getUndoManager().beginNewTransaction();
+
+    command.run (song, args);
+
+    if (command.kind != Kind::transport)
+        song.markChanged();
+}
+}

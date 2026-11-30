@@ -1,0 +1,268 @@
+#include "Song.h"
+#include "Effects.h"
+#include "Instruments.h"
+#include "Plugins.h"
+#include "SoundFontPlugin.h"
+
+namespace hforge
+{
+namespace
+{
+    void fail (const juce::String& message)
+    {
+        throw std::runtime_error (message.toStdString());
+    }
+
+}
+
+void EngineUI::runTaskWithProgressBar (te::ThreadPoolJobWithProgress& task)
+{
+    while (task.runJob() == juce::ThreadPoolJob::jobNeedsRunningAgain) {}
+}
+
+std::unique_ptr<te::Engine> makeEngine (const juce::String& name, std::unique_ptr<te::UIBehaviour> ui)
+{
+    auto engine = std::make_unique<te::Engine> (name, std::move (ui), nullptr);
+    engine->getPluginManager().createBuiltInType<SoundFontPlugin>();
+    registerEffects (*engine);
+    return engine;
+}
+
+Song::Song (te::Engine& e) : engine (e)
+{
+    createNew();
+}
+
+Song::~Song()
+{
+    stopPreview();
+}
+
+void Song::preview (te::AudioTrack& track, const std::vector<PreviewNote>& notes)
+{
+    stopPreview();
+    previewTrack = &track;
+
+    const auto msPerBeat = 60000.0 / current->tempoSequence.getTempo (0)->getBpm();
+
+    for (auto& n : notes)
+    {
+        upcoming.push_back ({ n.start * msPerBeat, juce::MidiMessage::noteOn (1, n.pitch, (juce::uint8) n.velocity) });
+        upcoming.push_back ({ (n.start + n.length) * msPerBeat, juce::MidiMessage::noteOff (1, n.pitch) });
+    }
+
+    // note offs go first, so a note that repeats right away isn't cut short
+    std::stable_sort (upcoming.begin(), upcoming.end(), [] (auto& x, auto& y)
+    {
+        return x.ms < y.ms || (x.ms == y.ms && x.message.isNoteOff() && y.message.isNoteOn());
+    });
+
+    previewStarted = juce::Time::getMillisecondCounterHiRes();
+    startTimer (5);
+    timerCallback();    // whatever's due right away
+}
+
+void Song::timerCallback()
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes() - previewStarted;
+
+    while (! upcoming.empty() && upcoming.front().ms <= now)
+    {
+        const auto message = upcoming.front().message;
+        upcoming.erase (upcoming.begin());
+
+        if (message.isNoteOn())
+            sounding.add (message.getNoteNumber());
+        else
+            sounding.removeFirstMatchingValue (message.getNoteNumber());
+
+        previewTrack->injectLiveMidiMessage (message, {});
+    }
+
+    if (upcoming.empty())
+        stopTimer();
+}
+
+void Song::stopPreview()
+{
+    stopTimer();
+    upcoming.clear();
+
+    for (auto pitch : sounding)
+        previewTrack->injectLiveMidiMessage (juce::MidiMessage::noteOff (1, pitch), {});
+
+    sounding.clear();
+    previewTrack = nullptr;
+}
+
+juce::String Song::name() const
+{
+    return songFile == juce::File() ? juce::String ("Untitled") : songFile.getFileNameWithoutExtension();
+}
+
+void Song::replaceEdit (std::unique_ptr<te::Edit> next, const juce::File& file)
+{
+    stopPreview();
+
+    if (current != nullptr)
+        current->getTransport().stop (false, true);
+
+    current = std::move (next);
+    songFile = file;
+    current->getUndoManager().clearUndoHistory();
+    current->getTransport().ensureContextAllocated();
+    unsaved = false;
+}
+
+void Song::createNew()
+{
+    auto next = te::createEmptyEdit (engine, juce::File());
+
+    // tracktion starts with one blank track, we want none
+    for (auto track : te::getAudioTracks (*next))
+        next->deleteTrack (track);
+
+    next->clickTrackEnabled = false;
+    replaceEdit (std::move (next), {});
+}
+
+void Song::open (const juce::File& file)
+{
+    if (! file.existsAsFile())
+        fail ("Can't find " + file.getFullPathName());
+
+    auto xml = juce::parseXML (file);
+
+    if (xml == nullptr || ! xml->hasTagName ("EDIT"))
+        fail (file.getFileName() + " isn't an HForge song");
+
+    replaceEdit (te::loadEditFromFile (engine, file), file);
+    applyAllSettings (*current);
+}
+
+void Song::save()
+{
+    if (songFile == juce::File())
+        fail ("This song hasn't been saved anywhere yet");
+
+    if (! te::EditFileOperations (*current).writeToFile (songFile, false))
+        fail ("Couldn't write " + songFile.getFullPathName());
+
+    unsaved = false;
+}
+
+void Song::saveAs (const juce::File& chosen)
+{
+    const auto songName = chosen.getFileNameWithoutExtension();
+    const auto parent = chosen.getParentDirectory();
+    const auto folder = parent.getFileName() == songName ? parent : parent.getChildFile (songName);
+
+    if (auto result = folder.createDirectory(); result.failed())
+        fail (result.getErrorMessage());
+
+    songFile = folder.getChildFile (songName + ".hforge");
+    save();
+}
+
+te::AudioTrack& Song::addTrack (const juce::String& instrument)
+{
+    const auto name = instrumentName (engine, instrument);
+
+    if (name.isEmpty())
+        fail ("No instrument called " + instrument);
+
+    auto track = current->insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (*current), nullptr);
+
+    if (track == nullptr)
+        fail ("Couldn't add a track");
+
+    addInstrument (*track, instrument);
+    track->setName (name);
+    return *track;
+}
+
+double Song::endBeat() const
+{
+    double end = 0;
+
+    for (auto track : te::getAudioTracks (*current))
+        for (auto clip : track->getClips())
+            end = std::max (end, clip->getEndBeat().inBeats());
+
+    return end;
+}
+
+void Song::importMidi (const juce::File& file)
+{
+    juce::OwnedArray<te::MidiList> lists;
+    juce::Array<te::BeatPosition> tempoBeats;
+    juce::Array<double> bpms;
+    juce::Array<int> numerators, denominators;
+    te::BeatDuration length;
+
+    const bool read = te::MidiList::readSeparateTracksFromFile (file, lists, tempoBeats, bpms,
+                                                                numerators, denominators, length, false);
+
+    for (int i = lists.size(); --i >= 0;)
+        if (lists[i]->getNumNotes() == 0)
+            lists.remove (i);
+
+    if (! read || lists.isEmpty())
+        fail ("No notes found in " + file.getFileName());
+
+    if (instruments().empty())
+        fail (instrumentProblems());
+
+    auto& edit = *current;
+    auto um = &edit.getUndoManager();
+
+    // an empty song takes the file's tempo
+    if (endBeat() == 0 && ! bpms.isEmpty())
+        edit.tempoSequence.getTempo (0)->setBpm (bpms.getFirst());
+
+    const double beatsPerBar = edit.tempoSequence.getTimeSig (0)->numerator.get();
+
+    for (auto list : lists)
+    {
+        auto& track = addTrack (instruments().front().id);
+        const auto lastBeat = list->getLastBeatNumber().inBeats();
+        const auto clipLength = std::ceil (lastBeat / beatsPerBar) * beatsPerBar;
+        const auto end = edit.tempoSequence.toTime (te::BeatPosition::fromBeats (clipLength));
+
+        auto clip = track.insertMIDIClip (file.getFileNameWithoutExtension(), { te::TimePosition(), end }, nullptr);
+
+        if (clip == nullptr)
+            fail ("Couldn't add a clip");
+
+        for (auto note : list->getNotes())
+            clip->getSequence().addNote (note->getNoteNumber(), note->getStartBeat(), note->getLengthBeats(),
+                                         note->getVelocity(), 0, um);
+    }
+}
+
+void Song::exportWav (const juce::File& file)
+{
+    auto& edit = *current;
+
+    if (endBeat() == 0)
+        fail ("Nothing to export yet");
+
+    juce::WavAudioFormat wav;
+    te::Renderer::Parameters params (edit);
+    params.destFile = file;
+    params.audioFormat = &wav;
+    params.bitDepth = 24;
+    params.time = { te::TimePosition(), edit.tempoSequence.toTime (te::BeatPosition::fromBeats (endBeat())) };
+    params.endAllowance = te::TimeDuration::fromSeconds (3.0);
+    params.useMasterPlugins = true;
+    params.canRenderInMono = false;
+    params.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+
+    file.deleteFile();
+    const bool ok = te::Renderer::renderToFile ("Exporting", params).existsAsFile();
+    edit.getTransport().ensureContextAllocated();
+
+    if (! ok)
+        fail ("Export failed");
+}
+}
