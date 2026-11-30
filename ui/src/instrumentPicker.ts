@@ -9,6 +9,7 @@ const FAMILIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ens
 
 function family(i: Instrument) {
   if (i.font === 'VST3') return 'VST3 plugins';
+  if (i.font === 'Samples') return 'My samples';
   return i.bank === 128 ? 'Drum kits' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
 }
 
@@ -17,9 +18,9 @@ export function instrumentPicker() {
   if (!track) return el('p', { textContent: 'Pick a track first.' });
 
   // only say which .sf2 a sound is from when there's more than one
-  const fonts = new Set(view.song.instruments.filter(i => i.font !== 'VST3').map(i => i.font));
+  const fonts = new Set(view.song.instruments.filter(i => i.font !== 'VST3' && i.font !== 'Samples').map(i => i.font));
   const groupName = (i: Instrument) =>
-    fonts.size > 1 && i.font !== 'VST3' ? `${family(i)} · ${i.font.replace(/\.sf2$/i, '')}` : family(i);
+    fonts.size > 1 && i.font !== 'VST3' && i.font !== 'Samples' ? `${family(i)} · ${i.font.replace(/\.sf2$/i, '')}` : family(i);
 
   const groups = new Map<string, Instrument[]>();
   for (const i of view.song.instruments)
@@ -68,6 +69,8 @@ export function instrumentPicker() {
         : []),
       button('Open instruments folder', () => send('openInstruments'),
         { className: 'quiet', title: 'Drop .sf2 files in there, then restart HForge' }),
+      button('Open samples folder', () => send('openSamples'),
+        { className: 'quiet', title: 'Drop .wav or .mp3 files in there, or a folder of drum sounds named kick, snare...' }),
       button('Scan for plugins', () => send('scanPlugins'), { className: 'quiet', title: 'Look for VST3 plugins' }),
       button('Plugins folder', () => send('openPluginsFolder'),
         { className: 'quiet', title: 'Drop .vst3 files in there, then scan' })),

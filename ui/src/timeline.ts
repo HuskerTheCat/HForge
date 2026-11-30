@@ -5,7 +5,7 @@ import { icon } from './icons';
 import { scrub, seek } from './playhead';
 import { addAudio, addDrums, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
-import { redraw, selectClip, snapped, trackColor, view } from './view';
+import { pickedClips, redraw, selectClip, snapped, toggleClip, trackColor, view } from './view';
 
 function beatsShown() {
   const { song } = view;
@@ -97,54 +97,144 @@ function waveform(clip: Clip) {
   return box;
 }
 
+// double-click a clip's name to type a new one
+function rename(clip: Clip, label: HTMLElement) {
+  const input = el('input', { value: clip.name, className: 'clip-name' });
+  let done = false;
+  const finish = (save: boolean) => {
+    if (done) return;
+    done = true;
+    const name = input.value.trim();
+    if (save && name && name !== clip.name) send('setClip', { clip: clip.id, name });
+    else redraw();
+  };
+  input.onpointerdown = e => e.stopPropagation();
+  input.ondblclick = e => e.stopPropagation();
+  input.onkeydown = e => {
+    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Escape') finish(false);
+  };
+  input.onblur = () => finish(true);
+  label.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+// A box dragged over empty space with shift held picks every clip it touches.
+function boxSelect(start: PointerEvent) {
+  const box = el('div', { className: 'select-box' });
+  document.body.append(box);
+  const area = (dx: number, dy: number) => ({
+    left: Math.min(start.clientX, start.clientX + dx), right: Math.max(start.clientX, start.clientX + dx),
+    top: Math.min(start.clientY, start.clientY + dy), bottom: Math.max(start.clientY, start.clientY + dy),
+  });
+
+  drag(start, (dx, dy) => {
+    const a = area(dx, dy);
+    box.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.right - a.left}px;height:${a.bottom - a.top}px`;
+  }, (dx, dy) => {
+    box.remove();
+    const a = area(dx, dy);
+    for (const node of document.querySelectorAll<HTMLElement>('.clip')) {
+      const b = node.getBoundingClientRect();
+      if (b.right > a.left && b.left < a.right && b.bottom > a.top && b.top < a.bottom) {
+        view.clipIds.add(node.dataset.id!);
+        view.clipId = node.dataset.id!;
+      }
+    }
+    redraw();
+  });
+}
+
 function clipBox(clip: Clip, track: Track) {
   const { pxPerBeat } = view;
   const node = el('div', {
-    className: 'clip' + (view.clipId === clip.id ? ' selected' : ''),
+    className: 'clip' + (view.clipIds.has(clip.id) ? ' selected' : ''),
     style: `left:${clip.start * pxPerBeat}px;width:${clip.length * pxPerBeat}px`,
-  }, el('span', { textContent: clip.name }), clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }));
+  }, el('div', { className: 'handle left' }), el('span', { textContent: clip.name }),
+  clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }));
+  node.dataset.id = clip.id;
 
   node.onpointerdown = e => {
     e.stopPropagation();
     if (e.button !== 0) return;
-    const resizing = (e.target as HTMLElement).className === 'handle';
-    const switched = view.clipId !== clip.id;
-    selectClip(clip.id);
     view.trackId = track.id;
-    document.querySelectorAll('.clip.selected').forEach(c => c.classList.remove('selected'));
-    node.classList.add('selected');
+
+    if (e.shiftKey) {       // shift-click adds the clip to the selection or takes it out
+      toggleClip(clip.id);
+      redraw();
+      return;
+    }
+
+    const edge = (e.target as HTMLElement).className;
+    const resizing = edge === 'handle', trimming = edge === 'handle left';
+    const switched = view.clipId !== clip.id;
+    if (view.clipIds.has(clip.id)) view.clipId = clip.id;   // part of a selection: keep it and drag it all
+    else selectClip(clip.id);
+    document.querySelectorAll<HTMLElement>('.clip').forEach(c =>
+      c.classList.toggle('selected', view.clipIds.has(c.dataset.id!)));
+
+    // the clips this drag moves, with the number of the track each one sits on
+    const moving = resizing || trimming ? [] : pickedClips();
+    const nodeOf = (id: string) => document.querySelector<HTMLElement>(`.clip[data-id="${id}"]`)!;
+    const lanes = () => [...document.querySelectorAll<HTMLElement>('.lane')];
 
     const grid = 1;
     const newLength = (dx: number) => Math.max(grid, snapped(clip.length + dx / pxPerBeat, grid));
-    const newStart = (dx: number) => Math.max(0, snapped(clip.start + dx / pxPerBeat, grid));
-    // which track's lane the mouse is over
-    const own = node.parentElement!;
-    const laneAt = (y: number) => [...document.querySelectorAll<HTMLElement>('.lane')].findIndex(l => {
+    // the left edge can't go past the end, or further left than there's clip to show
+    const newTrim = (dx: number) => Math.max(0, clip.start - clip.offset,
+      Math.min(clip.start + clip.length - grid, snapped(clip.start + dx / pxPerBeat, grid)));
+    // how far the whole selection moves, in beats and in tracks
+    const laneAt = (y: number) => lanes().findIndex(l => {
       const box = l.getBoundingClientRect();
       return y >= box.top && y < box.bottom;
     });
+    const shift = (dx: number) => Math.max(snapped(clip.start + dx / pxPerBeat, grid) - clip.start,
+      -Math.min(...moving.map(m => m.clip.start)));
+    const tracksDown = (y: number) => {
+      const over = laneAt(y);
+      if (over < 0) return 0;
+      const own = view.song.tracks.indexOf(track);
+      return Math.max(-Math.min(...moving.map(m => m.index)),
+        Math.min(over - own, view.song.tracks.length - 1 - Math.max(...moving.map(m => m.index))));
+    };
 
     drag(e, (dx, dy) => {
       if (resizing) node.style.width = `${newLength(dx) * pxPerBeat}px`;
-      else {
-        node.style.left = `${newStart(dx) * pxPerBeat}px`;
-        const over = document.querySelectorAll<HTMLElement>('.lane')[laneAt(e.clientY + dy)];
-        if (over) node.style.transform = `translateY(${over.getBoundingClientRect().top - own.getBoundingClientRect().top}px)`;
+      else if (trimming) {
+        node.style.left = `${newTrim(dx) * pxPerBeat}px`;
+        node.style.width = `${(clip.start + clip.length - newTrim(dx)) * pxPerBeat}px`;
+      } else {
+        const down = tracksDown(e.clientY + dy);
+        for (const m of moving) {
+          const picture = nodeOf(m.clip.id);
+          picture.classList.add('dragging');    // drawn over the other rows, in the color of the row it's over
+          picture.style.setProperty('--track', trackColor(m.index + down));
+          picture.style.left = `${(m.clip.start + shift(dx)) * pxPerBeat}px`;
+          const to = lanes()[m.index + down];
+          picture.style.transform = `translateY(${to.getBoundingClientRect().top - lanes()[m.index].getBoundingClientRect().top}px)`;
+        }
       }
     }, (dx, dy, up) => {
-      const target = view.song.tracks[laneAt(up.clientY)] ?? track;
       if (Math.abs(dx) < 4 && Math.abs(dy) < 4) {
-        node.style.transform = '';
-        if (switched && view.panel) redraw();   // the panel shows the old clip
+        for (const m of moving) nodeOf(m.clip.id).style.transform = '';
+        if (moving.length > 1) { selectClip(clip.id); redraw(); }   // plain click on one of several: pick just it
+        else if (switched && view.panel) redraw();                  // the panel shows the old clip
         return;
       }
       if (resizing) send('resizeClip', { clip: clip.id, length: newLength(dx) });
-      else send('moveClip', { clip: clip.id, track: target.id, start: newStart(dx) });
+      else if (trimming) send('trimClip', { clip: clip.id, start: newTrim(dx) });
+      else {
+        const down = tracksDown(up.clientY);
+        send('moveClips', { clips: moving.map(m => ({
+          clip: m.clip.id, track: view.song.tracks[m.index + down].id, start: m.clip.start + shift(dx) })) });
+      }
     });
   };
 
   node.ondblclick = e => {
     e.stopPropagation();
+    if ((e.target as HTMLElement).tagName === 'SPAN') return rename(clip, e.target as HTMLElement);
     if (clip.audio) return;     // nothing to edit inside a sound file yet
     view.panel = 'roll';
     redraw();
@@ -164,6 +254,7 @@ function lane(track: Track, width: number) {
 
   node.onpointerdown = e => {
     if (e.button !== 0) return;
+    if (e.shiftKey) return boxSelect(e);
     seek(snapped(beatAt(e), 1));
     const switched = view.trackId !== track.id;
     view.trackId = track.id;

@@ -2,6 +2,7 @@
 #include "Commands.h"
 #include "Instruments.h"
 #include "Plugins.h"
+#include "Samples.h"
 #include "SongState.h"
 #include <BinaryData.h>
 
@@ -134,6 +135,13 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return ifSafeToDiscard ([this, path = args["path"].toString()] { song.open (juce::File (path)); });
     if (command == "audioSettings")  return showAudioSettings();
     if (command == "openInstruments") return (void) hforge::instrumentsFolder().startAsProcess();
+
+    if (command == "openSamples")
+    {
+        hforge::samplesFolder().createDirectory();
+        hforge::samplesFolder().startAsProcess();
+        return;
+    }
 
     if (command == "scanPlugins")
     {

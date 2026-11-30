@@ -237,14 +237,19 @@ namespace
             fail ("Couldn't add a clip");
     }
 
+    void checkFits (te::Clip& clip, te::AudioTrack& track)
+    {
+        if ((dynamic_cast<te::MidiClip*> (&clip) != nullptr) != playsNotes (track))
+            fail ("Notes and audio can't share a track");
+    }
+
     void moveClip (Song& song, const juce::var& a)
     {
         auto& clip = findClip (song, a);
         const auto start = atLeast (a, "start", 0);
         auto& target = findTrack (song, a);
 
-        if ((dynamic_cast<te::MidiClip*> (&clip) != nullptr) != playsNotes (target))
-            fail ("Notes and audio can't share a track");
+        checkFits (clip, target);
 
         if (clip.getTrack() != &target && ! clip.moveTo (target))
             fail ("Couldn't move the clip there");
@@ -274,20 +279,31 @@ namespace
         clip.setEnd (end, true);
     }
 
-    void duplicateClip (Song& song, const juce::var& a)
+    void copyClipTo (Song& song, te::Clip& clip, te::AudioTrack& track, te::TimePosition start)
     {
-        auto& clip = findClip (song, a);
-        auto track = dynamic_cast<te::AudioTrack*> (clip.getTrack());
+        if ((dynamic_cast<te::MidiClip*> (&clip) != nullptr) != playsNotes (track))
+            fail ("Notes and audio can't share a track");
 
         auto state = clip.state.createCopy();
         song.edit().createNewItemID().writeID (state, nullptr);
 
-        auto copy = track->insertClipWithState (state);
+        auto copy = track.insertClipWithState (state);
 
         if (copy == nullptr)
             fail ("Couldn't copy the clip");
 
-        copy->setStart (clip.getPosition().getEnd(), false, true);
+        copy->setStart (start, false, true);
+    }
+
+    void duplicateClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        copyClipTo (song, clip, *dynamic_cast<te::AudioTrack*> (clip.getTrack()), clip.getPosition().getEnd());
+    }
+
+    void pasteClip (Song& song, const juce::var& a)
+    {
+        copyClipTo (song, findClip (song, a), findTrack (song, a), timeAt (song.edit(), atLeast (a, "start", 0)));
     }
 
     void splitClip (Song& song, const juce::var& a)
@@ -307,6 +323,61 @@ namespace
     void removeClip (Song& song, const juce::var& a)
     {
         findClip (song, a).removeFromParent();
+    }
+
+    // Several clips at once. "clips" is a list, each item holds what the one-clip command takes.
+    // Everything is checked first so a bad item doesn't leave the others half done.
+    void moveClips (Song& song, const juce::var& a)
+    {
+        for (auto& item : list (a, "clips"))
+            checkFits (findClip (song, item), findTrack (song, item));
+
+        for (auto& item : list (a, "clips"))
+            moveClip (song, item);
+    }
+
+    void pasteClips (Song& song, const juce::var& a)
+    {
+        for (auto& item : list (a, "clips"))
+            checkFits (findClip (song, item), findTrack (song, item));
+
+        for (auto& item : list (a, "clips"))
+            pasteClip (song, item);
+    }
+
+    void removeClips (Song& song, const juce::var& a)
+    {
+        for (auto& item : list (a, "clips"))
+            findClip (song, item);
+
+        for (auto& item : list (a, "clips"))
+            removeClip (song, item);
+    }
+
+    // Drag a clip's left edge: the end stays put and what's inside stays where it was.
+    void trimClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        const auto position = clip.getPosition();
+        const auto beat = atLeast (a, "start", 0);
+
+        if (beat > clip.getEndBeat().inBeats() - shortest)
+            fail ("The clip is too short to trim there");
+
+        const auto start = timeAt (song.edit(), beat);
+        const auto offset = position.getOffset() + (start - position.getStart());
+
+        if (offset < te::TimeDuration())
+            fail ("There's nothing more of the clip to show on the left");
+
+        clip.setPosition ({ { start, position.getEnd() }, offset });
+    }
+
+    void setClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+
+        if (a.hasProperty ("name")) clip.setName (a["name"].toString());
     }
 
     // ---- notes (positions are beats inside the clip) ----
@@ -556,8 +627,10 @@ namespace
         { "openPlugin", { openPlugin } },   { "setAutomation", { setAutomation } },
         { "enableAutomation", { enableAutomation } },
         { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },
-        { "duplicateClip", { duplicateClip } },                                   { "splitClip", { splitClip } },
-        { "removeClip", { removeClip } },   { "addNotes", { addNotes } },         { "setNotes", { setNotes } },
+        { "duplicateClip", { duplicateClip } }, { "pasteClip", { pasteClip } },   { "splitClip", { splitClip } },
+        { "removeClip", { removeClip } },   { "moveClips", { moveClips } },       { "pasteClips", { pasteClips } },
+        { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },
+        { "addNotes", { addNotes } },       { "setNotes", { setNotes } },
         { "removeNotes", { removeNotes } }, { "quantize", { quantize } },         { "humanize", { humanize } },
         { "strum", { strum } },             { "glue", { glue } },                 { "snapToKey", { snapToKey } },
         { "arpeggiate", { arpeggiate } },   { "addChord", { addChord } },         { "setSong", { setSong } },

@@ -2,6 +2,7 @@
 #include "Automation.h"
 #include "Instruments.h"
 #include "Plugins.h"
+#include "Samples.h"
 #include "SongState.h"
 #include <iostream>
 
@@ -142,6 +143,44 @@ int main()
     check (clips (song, 0).size() == 3 && near (clips (song, 0)[0]["length"], 8)
              && near (clips (song, 0)[1]["start"], 8), "split");
     check (throws ([&] { run (song, "splitClip", "{\"clip\":" + clip + ",\"beat\":99}"); }), "split outside clip errors");
+
+    run (song, "pasteClip", "{\"clip\":" + clip + ",\"track\":" + track + ",\"start\":32}");
+    check (clips (song, 0).size() == 4 && near (clips (song, 0)[3]["start"], 32), "paste lands where asked");
+    run (song, "undo");
+    check (clips (song, 0).size() == 3, "undo takes the paste back");
+
+    // arranging: each command is undone with one undo
+    const auto second = q (clips (song, 0)[1]["id"]);
+    const auto third = q (clips (song, 0)[2]["id"]);
+
+    run (song, "trimClip", "{\"clip\":" + clip + ",\"start\":2}");
+    check (near (clips (song, 0)[0]["start"], 2) && near (clips (song, 0)[0]["length"], 6)
+             && near (clips (song, 0)[0]["offset"], 2), "trimming the left edge keeps the end and the notes in place");
+    check (throws ([&] { run (song, "trimClip", "{\"clip\":" + clip + ",\"start\":8}"); }), "trimming past the end errors");
+    run (song, "undo");
+    check (near (clips (song, 0)[0]["start"], 0) && near (clips (song, 0)[0]["length"], 8), "undo takes the trim back");
+
+    run (song, "setClip", "{\"clip\":" + clip + ",\"name\":\"Verse\"}");
+    check (clips (song, 0)[0]["name"] == "Verse", "rename a clip");
+    run (song, "undo");
+
+    run (song, "moveClips", "{\"clips\":[{\"clip\":" + second + ",\"track\":" + track + ",\"start\":40},"
+                            "{\"clip\":" + third + ",\"track\":" + track + ",\"start\":48}]}");
+    check (near (clips (song, 0)[1]["start"], 40) && near (clips (song, 0)[2]["start"], 48), "move several clips");
+    run (song, "undo");
+    check (near (clips (song, 0)[1]["start"], 8) && near (clips (song, 0)[2]["start"], 16), "one undo moves them all back");
+
+    run (song, "pasteClips", "{\"clips\":[{\"clip\":" + clip + ",\"track\":" + track + ",\"start\":100},"
+                             "{\"clip\":" + second + ",\"track\":" + track + ",\"start\":110}]}");
+    check (clips (song, 0).size() == 5, "paste several clips");
+    run (song, "undo");
+
+    run (song, "removeClips", "{\"clips\":[{\"clip\":" + second + "},{\"clip\":" + third + "}]}");
+    check (clips (song, 0).size() == 1, "remove several clips");
+    check (throws ([&] { run (song, "removeClips", "{\"clips\":[{\"clip\":" + clip + "},{\"clip\":" + second + "}]}"); })
+             && clips (song, 0).size() == 1, "a gone clip in the list changes nothing");
+    run (song, "undo");
+    check (clips (song, 0).size() == 3, "one undo brings them all back");
 
     run (song, "setTrack", "{\"track\":" + track + ",\"volume\":-6,\"mute\":true,\"name\":\"Pads\"}");
     check (tracks (song)[0]["name"] == "Pads" && (bool) tracks (song)[0]["mute"]
@@ -453,7 +492,7 @@ int main()
     check (knownPlugins (*engine, true).size() == 1 && knownPlugins (*engine, false).size() == 1, "one synth and one effect found");
     const auto synthId = pluginId (knownPlugins (*engine, true)[0]);
     const auto gainId = pluginId (knownPlugins (*engine, false)[0]);
-    check (songState (song)["instruments"].size() == (int) instruments().size() + 1
+    check (songState (song)["instruments"].size() == (int) (instruments().size() + samples().size()) + 1
              && songState (song)["effectTypes"].size() == 20, "plugins show up in the lists");
 
     song.createNew();
@@ -605,6 +644,15 @@ int main()
     check (near (clips (song, 0)[0]["length"], 1) && near (clips (song, 0)[0]["audio"]["to"], 1 / beatsInTone),
            "trimming an audio clip");
 
+    // the left edge goes in and back out without losing any of the sound
+    const auto audioStart = (double) clips (song, 0)[0]["start"];
+    run (song, "trimClip", "{\"clip\":" + audioClip + ",\"start\":" + juce::String (audioStart + 0.5) + "}");
+    check (near (clips (song, 0)[0]["audio"]["from"], 0.5 / beatsInTone) && near (clips (song, 0)[0]["offset"], 0.5),
+           "trimming an audio clip from the left");
+    run (song, "trimClip", "{\"clip\":" + audioClip + ",\"start\":" + juce::String (audioStart) + "}");
+    check (near (clips (song, 0)[0]["audio"]["from"], 0) && near (clips (song, 0)[0]["length"], 1),
+           "the left edge of an audio clip goes back out");
+
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
     check (throws ([&] { run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
                                                    + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}"); }),
@@ -625,6 +673,66 @@ int main()
 
     dir.getChildFile ("Audio Song/audio/tone.wav").deleteFile();
     check (clips (song, 0)[0]["audio"]["error"].toString().isNotEmpty(), "a missing sound file shows an error");
+
+    // sample instruments
+    check (sampleProblems().isEmpty() && samples().size() >= 4, "starter samples load");
+    check (findSample ("sample:Starter Kit").kit && findSample ("sample:Starter Kit").sounds.size() == 11,
+           "starter kit has every drum");
+    check (throws ([&] { findSample ("sample:Nope"); }), "unknown sample errors");
+    check (throws ([&] { run (song, "addTrack", R"({"instrument":"sample:Nope"})"); }), "unknown sample instrument errors");
+
+    // the sampler loads its files when the message loop runs, as it does in the app
+    auto letItLoad = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (300); };
+
+    // plays one note on a fresh track and gives back what came out
+    auto hear = [&] (const juce::String& instrument, int pitch)
+    {
+        song.createNew();
+        run (song, "addTrack", "{\"instrument\":\"" + instrument + "\"}");
+        letItLoad();
+        run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":0,\"length\":4}");
+        run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"]) + ",\"notes\":[{\"pitch\":"
+                                 + juce::String (pitch) + ",\"start\":0,\"length\":1,\"velocity\":110}]}");
+        song.exportWav (dir.getChildFile ("sample.wav"));
+        return audio (dir.getChildFile ("sample.wav"));
+    };
+    auto loudest = [] (const juce::AudioBuffer<float>& b) { return b.getMagnitude (0, b.getNumSamples()); };
+    auto crossings = [] (const juce::AudioBuffer<float>& b)
+    {
+        int count = 0;
+
+        for (int i = 1; i < std::min (b.getNumSamples(), 8000); ++i)
+            count += (b.getSample (0, i - 1) < 0) != (b.getSample (0, i) < 0);
+
+        return count;
+    };
+
+    check (loudest (hear ("sample:Starter Kit", 36)) > 0.1f, "kit kick plays");
+    check (loudest (hear ("sample:Starter Kit", 38)) > 0.1f, "kit snare plays");
+    check (loudest (hear ("sample:Starter Kit", 60)) < 0.001f, "a note with no drum on it is silent");
+    check (tracks (song)[0]["name"] == "Starter Kit", "a sample track is named after the sample");
+
+    // a plain tone makes pitch easy to count, the plucked string is mostly noise
+    const auto middle = hear ("sample:Sub.wav", 60);
+    const auto octaveUp = hear ("sample:Sub.wav", 72);
+    check (loudest (middle) > 0.1f && loudest (octaveUp) > 0.1f, "a pitched sample plays on several keys");
+    check (crossings (octaveUp) > crossings (middle) * 1.5, "a pitched sample is tuned to the key");
+    check (loudest (hear ("sample:Pluck.wav", 60)) > 0.1f, "the plucked string plays");
+
+    song.saveAs (dir.getChildFile ("Sampled.hforge"));
+    song.createNew();
+    song.open (dir.getChildFile ("Sampled/Sampled.hforge"));
+    letItLoad();
+    check (tracks (song)[0]["instrument"] == "sample:Pluck.wav", "sample instrument survives reopening");     // last hear() was the pluck
+    song.exportWav (dir.getChildFile ("sample.wav"));
+    check (loudest (audio (dir.getChildFile ("sample.wav"))) > 0.1f, "and still plays");
+
+    const auto sampled = q (tracks (song)[0]["id"]);
+    run (song, "setTrack", "{\"track\":" + sampled + ",\"instrument\":\"" + organ + "\"}");
+    check (tracks (song)[0]["instrument"] == organ && clips (song, 0)[0]["notes"].size() == 1, "swap a sample for a soundfont");
+    run (song, "setTrack", "{\"track\":" + sampled + ",\"instrument\":\"sample:Starter Kit\"}");
+    check (tracks (song)[0]["instrument"] == "sample:Starter Kit" && tracks (song)[0]["effects"].size() == 0,
+           "and a soundfont for a sample kit");
 
     // MIDI import
     juce::MidiFile midi;

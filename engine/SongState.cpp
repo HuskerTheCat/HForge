@@ -4,6 +4,7 @@
 #include "Effects.h"
 #include "Instruments.h"
 #include "Plugins.h"
+#include "Samples.h"
 
 namespace hforge
 {
@@ -62,7 +63,7 @@ namespace
                          { "name", clip.getName() },
                          { "start", clip.getStartBeat().inBeats() },
                          { "length", clip.getLengthInBeats().inBeats() },
-                         { "offset", 0.0 },
+                         { "offset", clip.edit.tempoSequence.toBeats (te::TimePosition::fromSeconds (position.getOffset().inSeconds())).inBeats() },
                          { "loop", 0.0 },
                          { "notes", juce::Array<juce::var>() },
                          { "audio", object ({ { "peaks", peaks },
@@ -184,6 +185,10 @@ juce::var songState (const Song& song)
         sounds.add (object ({ { "id", i.id }, { "name", i.name }, { "font", i.font },
                               { "bank", i.bank }, { "number", i.number } }));
 
+    for (auto& s : samples())
+        sounds.add (object ({ { "id", s.id }, { "name", s.name }, { "font", "Samples" },
+                              { "bank", s.kit ? 128 : 0 }, { "number", -1 } }));
+
     for (auto& d : knownPlugins (edit.engine, true))
         sounds.add (object ({ { "id", pluginId (d) }, { "name", d.name }, { "font", "VST3" },
                               { "bank", -1 }, { "number", -1 } }));
@@ -202,7 +207,7 @@ juce::var songState (const Song& song)
                      { "loopStart", loop.getStart().inBeats() },
                      { "loopEnd", loop.getEnd().inBeats() },
                      { "instruments", sounds },
-                     { "instrumentError", instrumentProblems() },
+                     { "instrumentError", instrumentProblems() + sampleProblems() },
                      { "effectTypes", effects },
                      { "tracks", tracks } });
 }

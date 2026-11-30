@@ -5,16 +5,19 @@ import { changePicked, copyPicked, duplicatePicked, paste, pickAll } from './not
 import { seek } from './playhead';
 import { clipTrack, isDrums, redraw, selectedClip, view } from './view';
 
+// Ctrl+V pastes whatever got copied last, notes or a whole clip
+let lastCopy: 'notes' | 'clip' = 'notes';
+
 // keys that only mean something while the note editor is open
 function noteShortcut(key: string, ctrl: boolean, shift: boolean) {
   if (view.panel !== 'roll' || !selectedClip() || isDrums(clipTrack())) return undefined;
   const octave = shift ? 12 : 1;
 
   if (ctrl && key === 'a') return pickAll;
-  if (ctrl && key === 'v') return paste;
+  if (ctrl && key === 'v' && lastCopy === 'notes') return paste;
   if (!editingNotes()) return undefined;
-  if (ctrl && key === 'c') return copyPicked;
-  if (ctrl && key === 'x') return () => { copyPicked(); clipActions.remove(); };
+  if (ctrl && key === 'c') return () => { copyPicked(); lastCopy = 'notes'; };
+  if (ctrl && key === 'x') return () => { copyPicked(); lastCopy = 'notes'; clipActions.remove(); };
   if (ctrl && key === 'd') return duplicatePicked;
   if (key === 'escape') return () => { view.picked.clear(); redraw(); };
   if (key === 'arrowup') return () => changePicked(n => ({ pitch: n.pitch + octave }));
@@ -34,7 +37,10 @@ function songShortcut(key: string, ctrl: boolean) {
   if (ctrl && key === 'z') return () => send('undo');
   if (ctrl && key === 'y') return () => send('redo');
   if (ctrl && key === 's') return () => send('save');
+  if (ctrl && key === 'a') return () => { clipActions.selectAll(); redraw(); };
   if (ctrl && key === 'd') return clipActions.duplicate;
+  if (ctrl && key === 'c') return () => { clipActions.copy(); lastCopy = 'clip'; };
+  if (ctrl && key === 'v') return clipActions.paste;
   if (!ctrl && key === 's') return clipActions.split;
   return undefined;
 }

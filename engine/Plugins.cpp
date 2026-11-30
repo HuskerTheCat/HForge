@@ -1,5 +1,6 @@
 #include "Plugins.h"
 #include "Instruments.h"
+#include "Samples.h"
 #include "SoundFontPlugin.h"
 
 namespace hforge
@@ -11,6 +12,45 @@ namespace
     void fail (const juce::String& message)
     {
         throw std::runtime_error (message.toStdString());
+    }
+
+    double secondsIn (te::Engine& engine, const juce::File& file)
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader (
+            engine.getAudioFileFormatManager().readFormatManager.createReaderFor (file));
+
+        if (reader == nullptr || reader->lengthInSamples == 0)
+            fail ("Can't read " + file.getFileName());
+
+        return (double) reader->lengthInSamples / reader->sampleRate;
+    }
+
+    // Each sound plays on its own key. A kit's sounds play out whole, a pitched sound is tuned across the keyboard.
+    void addSampler (te::AudioTrack& track, const Sample& sample)
+    {
+        auto& edit = track.edit;
+        auto made = edit.getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {});
+
+        if (made == nullptr)
+            fail ("Couldn't make the sampler");
+
+        track.pluginList.insertPlugin (made, 0, nullptr);
+        auto& sampler = dynamic_cast<te::SamplerPlugin&> (*made);
+
+        for (auto& sound : sample.sounds)
+        {
+            const auto error = sampler.addSound (sound.file.getFullPathName(), sound.file.getFileNameWithoutExtension(),
+                                                 0.0, secondsIn (edit.engine, sound.file), 0.0f);
+
+            if (error.isNotEmpty())
+                fail (error);
+
+            const auto index = sampler.getNumSounds() - 1;
+            sampler.setSoundParams (index, sound.note, sample.kit ? sound.note : 0, sample.kit ? sound.note : 127);
+            sampler.setSoundOpenEnded (index, sample.kit);
+        }
+
+        made->state.setProperty (instrumentProperty, sample.id, &edit.getUndoManager());
     }
 }
 
@@ -104,6 +144,15 @@ juce::String instrumentName (te::Engine& engine, const juce::String& id)
         return {};
     }
 
+    if (isSampleId (id))
+    {
+        for (auto& s : samples())
+            if (s.id == id)
+                return s.name;
+
+        return {};
+    }
+
     for (auto& i : instruments())
         if (i.id == id)
             return i.name;
@@ -122,6 +171,9 @@ void addInstrument (te::AudioTrack& track, const juce::String& id)
         track.pluginList.insertPlugin (plugin, 0, nullptr);
         return;
     }
+
+    if (isSampleId (id))
+        return addSampler (track, findSample (id));
 
     findInstrument (id);    // check before making anything
     auto synth = edit.getPluginCache().createNewPlugin (SoundFontPlugin::xmlTypeName, {});
@@ -148,7 +200,7 @@ void changeInstrument (te::AudioTrack& track, const juce::String& id)
     const auto oldName = instrumentName (track.edit.engine, oldId);
 
     // swapping one .sf2 sound for another keeps the same player
-    if (auto synth = dynamic_cast<SoundFontPlugin*> (old); synth != nullptr && ! isPluginId (id))
+    if (auto synth = dynamic_cast<SoundFontPlugin*> (old); synth != nullptr && ! isPluginId (id) && ! isSampleId (id))
     {
         synth->setInstrument (id);
     }

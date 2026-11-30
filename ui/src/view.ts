@@ -15,7 +15,8 @@ export const view = {
   drumStep: 0.25,             // beats per square in the drum grid
   drumVelocity: 100,          // how hard new drum hits are
   picked: new Set<string>(),  // selected notes, see noteKey
-  clipId: '',                 // selected clip
+  clipId: '',                 // the clip you clicked last, the one the piano roll shows
+  clipIds: new Set<string>(), // every selected clip, clipId is one of them
   trackId: '',                // selected track
   panel: '' as Panel,
   panelHeight: 380,
@@ -58,6 +59,24 @@ export function isDrums(track: Track | undefined) {
 export function selectClip(id: string) {
   if (view.clipId !== id) view.picked.clear();
   view.clipId = id;
+  view.clipIds = new Set([id]);
+}
+
+// shift-click: add the clip to the selection, or take it out again
+export function toggleClip(id: string) {
+  if (view.clipIds.delete(id)) {
+    if (view.clipId === id) view.clipId = [...view.clipIds].pop() ?? '';
+  } else {
+    view.picked.clear();
+    view.clipIds.add(id);
+    view.clipId = id;
+  }
+}
+
+// every selected clip with the track it sits on, in track order
+export function pickedClips() {
+  return view.song.tracks.flatMap((track, index) =>
+    track.clips.filter(clip => view.clipIds.has(clip.id)).map(clip => ({ clip, track, index })));
 }
 
 export function snapped(value: number, step: number) {

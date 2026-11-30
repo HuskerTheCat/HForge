@@ -1,3 +1,4 @@
+import { pickPendingClips } from './actions';
 import { listen, send } from './bridge';
 import { el } from './dom';
 import { home } from './home';
@@ -63,6 +64,7 @@ listen('state', song => {
     view.trackId = added.id;
     if (!added.audio) view.panel = 'instrument';
   }
+  pickPendingClips();
   draw();
 });
 

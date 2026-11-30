@@ -42,11 +42,19 @@ file(DOWNLOAD
     EXPECTED_HASH SHA256=9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe
     SHOW_PROGRESS)
 
+# starter drum kit and pitched sounds, made from scratch (drop your own in the same folder)
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/samples/Starter\ Kit/kick.wav)
+    execute_process(COMMAND node tools/makeSamples.mjs
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 # Engine code shared by the app and the tests
 add_library(hforge_engine INTERFACE)
 target_sources(hforge_engine INTERFACE
     engine/Song.cpp
     engine/AudioPeaks.cpp
+    engine/Samples.cpp
     engine/Commands.cpp
     engine/SongState.cpp
     engine/Instruments.cpp
@@ -65,6 +73,7 @@ target_compile_definitions(hforge_engine INTERFACE
     TRACKTION_AIR_WINDOWS=1
     _USE_MATH_DEFINES       # airwindows wants M_PI on windows
     HFORGE_INSTRUMENTS_DIR="${CMAKE_SOURCE_DIR}/instruments"
+    HFORGE_SAMPLES_DIR="${CMAKE_SOURCE_DIR}/samples"
     HFORGE_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins")
 target_link_libraries(hforge_engine INTERFACE
     tracktion::tracktion_engine
