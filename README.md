@@ -1,7 +1,7 @@
 # HForge
 A powerful tool by HuskerTheCat.
 
-My own DAW. Basically Soundtrap without the paywalls.
+Custom DAW Software. Built by me, for me. Probably sucks for anybody else
 
 ## Building (Windows)
 Need Visual Studio with "Desktop development with C++", plus Node.
