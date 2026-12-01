@@ -257,6 +257,11 @@ double Song::endBeat() const
     return end;
 }
 
+juce::ValueTree Song::markers() const
+{
+    return current->state.getOrCreateChildWithName ("HFORGEMARKERS", nullptr);
+}
+
 void Song::importMidi (const juce::File& file)
 {
     juce::OwnedArray<te::MidiList> lists;

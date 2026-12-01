@@ -194,6 +194,11 @@ juce::var songState (const Song& song)
         sounds.add (object ({ { "id", pluginId (d) }, { "name", d.name }, { "font", "VST3" },
                               { "bank", -1 }, { "number", -1 } }));
 
+    juce::Array<juce::var> markers;
+
+    for (auto marker : song.markers())
+        markers.add (object ({ { "beat", marker["beat"] }, { "name", marker["name"] } }));
+
     const auto loop = edit.tempoSequence.toBeats (edit.getTransport().getLoopRange());
 
     return object ({ { "name", song.name() },
@@ -207,6 +212,7 @@ juce::var songState (const Song& song)
                      { "loopOn", edit.getTransport().looping.get() },
                      { "loopStart", loop.getStart().inBeats() },
                      { "loopEnd", loop.getEnd().inBeats() },
+                     { "markers", markers },
                      { "instruments", sounds },
                      { "instrumentError", instrumentProblems() + sampleProblems() },
                      { "effectTypes", effects },

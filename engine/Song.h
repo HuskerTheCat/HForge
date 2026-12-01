@@ -47,6 +47,10 @@ namespace hforge
 
         double endBeat() const;                 // where the last clip stops
 
+        // section markers (Verse, Chorus...), MARKER children with beat and name.
+        // Kept in the edit's own state so they get saved and undone along with everything else.
+        juce::ValueTree markers() const;
+
         te::AudioTrack& addTrack (const juce::String& instrument);
         te::AudioTrack& addAudioTrack();        // no instrument, it plays sound files
 

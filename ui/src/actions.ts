@@ -37,6 +37,13 @@ export const clipActions = {
   split() {
     if (selectedClip()) send('splitClip', { clip: view.clipId, beat: snapped(view.beat, clipStep()) });
   },
+  // glues the picked note clips on one track into the first of them, the engine says if it can't
+  join() {
+    const picked = pickedClips();
+    if (!picked.length) return;
+    selectClip(picked[0].clip.id);
+    send('joinClips', { clips: picked.map(p => ({ clip: p.clip.id })) });
+  },
   // the whole selection goes right after itself, keeping the gaps between clips
   duplicate() {
     const picked = pickedClips();

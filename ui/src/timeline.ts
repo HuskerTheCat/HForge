@@ -53,6 +53,45 @@ function loopStrip() {
   return strip;
 }
 
+// new markers get the next name in a usual song shape
+const SECTIONS = ['Intro', 'Verse', 'Chorus', 'Verse', 'Chorus', 'Bridge', 'Chorus', 'Outro'];
+
+// The strip under the loop strip with the song's sections. Double-click empty space to add one,
+// click a marker to jump there, drag it to move it, double-click its name to rename it.
+function markerStrip() {
+  const { song, pxPerBeat } = view;
+  const strip = el('div', { className: 'marker-strip', title: 'Double-click to add a section marker' });
+
+  song.markers.forEach((m, index) => {
+    const label = el('span', { textContent: m.name });
+    const remove = el('button', { textContent: '×', title: 'Remove marker',
+      onclick: () => send('removeMarker', { marker: index }) });
+    remove.onpointerdown = e => e.stopPropagation();
+    const flag = el('div', { className: 'marker', style: `left:${m.beat * pxPerBeat}px`,
+      title: 'Click to jump here, drag to move, double-click to rename' }, label, remove);
+
+    flag.onpointerdown = e => {
+      if (e.button !== 0) return;
+      const at = (dx: number) => Math.max(0, snapped(m.beat + dx / pxPerBeat, clipStep()));
+      drag(e, dx => { flag.style.left = `${at(dx) * pxPerBeat}px`; }, dx => {
+        if (Math.abs(dx) < 4) seek(m.beat);
+        else send('setMarker', { marker: index, beat: at(dx) });
+      });
+    };
+    flag.ondblclick = e => {
+      e.stopPropagation();
+      rename(label, m.name, name => send('setMarker', { marker: index, name }));
+    };
+    strip.append(flag);
+  });
+
+  strip.ondblclick = e => {
+    const beat = Math.max(0, snapped((e.clientX - strip.getBoundingClientRect().left) / pxPerBeat, clipStep()));
+    send('addMarker', { beat, name: SECTIONS[song.markers.length % SECTIONS.length] });
+  };
+  return strip;
+}
+
 function ruler(width: number) {
   const { song, pxPerBeat } = view;
   const bar = song.beatsPerBar;
@@ -64,7 +103,7 @@ function ruler(width: number) {
 
   bars.append(el('div', { id: 'ruler-head' }));
   scrub(bars, x => x / view.pxPerBeat);
-  return el('div', { className: 'ruler', style: `width:${width}px` }, loopStrip(), bars);
+  return el('div', { className: 'ruler', style: `width:${width}px` }, loopStrip(), markerStrip(), bars);
 }
 
 // The little note picture inside a clip, repeated for each loop.
@@ -108,15 +147,15 @@ function waveform(clip: Clip) {
   return box;
 }
 
-// double-click a clip's name to type a new one
-function rename(clip: Clip, label: HTMLElement) {
-  const input = el('input', { value: clip.name, className: 'clip-name' });
+// double-click a clip's or marker's name to type a new one
+function rename(label: HTMLElement, current: string, commit: (name: string) => void) {
+  const input = el('input', { value: current, className: 'clip-name' });
   let done = false;
   const finish = (save: boolean) => {
     if (done) return;
     done = true;
     const name = input.value.trim();
-    if (save && name && name !== clip.name) send('setClip', { clip: clip.id, name });
+    if (save && name && name !== current) commit(name);
     else redraw();
   };
   input.onpointerdown = e => e.stopPropagation();
@@ -260,7 +299,8 @@ function clipBox(clip: Clip, track: Track) {
 
   node.ondblclick = e => {
     e.stopPropagation();
-    if ((e.target as HTMLElement).tagName === 'SPAN') return rename(clip, e.target as HTMLElement);
+    if ((e.target as HTMLElement).tagName === 'SPAN')
+      return rename(e.target as HTMLElement, clip.name, name => send('setClip', { clip: clip.id, name }));
     if (clip.audio) return;     // nothing to edit inside a sound file yet
     view.panel = 'roll';
     redraw();

@@ -40,6 +40,7 @@ export interface SongState {
   name: string; unsaved: boolean; canUndo: boolean; canRedo: boolean;
   bpm: number; beatsPerBar: number; masterVolume: number; metronome: boolean;
   loopOn: boolean; loopStart: number; loopEnd: number;
+  markers: { beat: number; name: string }[];
   instruments: Instrument[]; instrumentError: string; tracks: Track[];
   audioError?: string;
   effectTypes: { type: string; name: string; group: string }[];

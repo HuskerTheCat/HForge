@@ -9,7 +9,8 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo (Ctrl+Shift+Z redoes too)'], ['Ctrl+S', 'Save'],
   ['Ctrl+X / C / V', 'Cut, copy, paste clips (or notes in the piano roll)'], ['Ctrl+D', 'Duplicate'],
   ['Ctrl+A', 'Select all clips (or notes)'], ['Shift+click, Shift+drag', 'Add to the selection, box select'],
-  ['S', 'Split the clip at the play line'], ['Del', 'Delete'], ['Esc', 'Deselect'],
+  ['S', 'Split the clip at the play line'], ['J', 'Join the picked clips'], ['Del', 'Delete'], ['Esc', 'Deselect'],
+  ['Double-click the ruler', 'Add a section marker (drag to move, double-click to rename)'],
   ['↑ ↓ (Shift for octaves)', 'Move picked notes up or down'], ['Q W E R A S D F', 'Play chords (Chords tab open)'],
   ['Ctrl+wheel', 'Zoom'],
 ];
@@ -52,6 +53,7 @@ export function topBar() {
       ['Paste clips  (Ctrl+V)', clipActions.paste],
       ['Duplicate clips  (Ctrl+D)', clipActions.duplicate],
       ['Split clip at playhead  (S)', clipActions.split],
+      ['Join clips  (J)', clipActions.join],
       ['Select all clips  (Ctrl+A)', () => { clipActions.selectAll(); redraw(); }],
       ['Delete  (Del)', clipActions.remove],
       ['Keyboard shortcuts', showShortcuts],

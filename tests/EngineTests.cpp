@@ -231,6 +231,25 @@ int main()
     run (song, "undo");
     check (clips (song, 0).size() == 3 && near (clips (song, 0)[1]["start"], 8), "undo takes the cut and paste back");
 
+    run (song, "joinClips", "{\"clips\":[{\"clip\":" + second + "},{\"clip\":" + clip + "}]}");
+    check (clips (song, 0).size() == 2 && near (clips (song, 0)[0]["start"], 0) && near (clips (song, 0)[0]["length"], 16)
+             && clips (song, 0)[0]["notes"].size() == 4 && near (clips (song, 0)[0]["notes"][2]["start"], 8),
+           "join glues clips into the first one");
+    check (throws ([&] { run (song, "joinClips", "{\"clips\":[{\"clip\":" + clip + "}]}"); }), "joining one clip errors");
+    run (song, "undo");
+    check (clips (song, 0).size() == 3 && near (clips (song, 0)[0]["length"], 8), "undo takes the join back");
+
+    run (song, "addMarker", R"({"beat":0,"name":"Intro"})");
+    run (song, "addMarker", R"({"beat":16,"name":"Verse"})");
+    run (song, "setMarker", R"({"marker":1,"beat":8,"name":"Chorus"})");
+    check (songState (song)["markers"].size() == 2 && near (songState (song)["markers"][1]["beat"], 8)
+             && songState (song)["markers"][1]["name"] == "Chorus", "add and change markers");
+    run (song, "removeMarker", R"({"marker":0})");
+    check (songState (song)["markers"].size() == 1, "remove a marker");
+    run (song, "undo");
+    check (songState (song)["markers"].size() == 2 && songState (song)["markers"][0]["name"] == "Intro", "undo brings the marker back");
+    check (throws ([&] { run (song, "removeMarker", R"({"marker":5})"); }), "a gone marker errors");
+
     run (song, "setTrack", "{\"track\":" + track + ",\"volume\":-6,\"mute\":true,\"name\":\"Pads\"}");
     check (tracks (song)[0]["name"] == "Pads" && (bool) tracks (song)[0]["mute"]
              && near (tracks (song)[0]["volume"], -6), "track settings");
@@ -257,6 +276,7 @@ int main()
     song.createNew();
     song.open (dir.getChildFile ("My Song/My Song.hforge"));
     check (juce::JSON::toString (tracks (song)) == before, "reopen gives the same song");
+    check (songState (song)["markers"].size() == 2 && songState (song)["markers"][1]["name"] == "Chorus", "markers get saved");
 
     // changing the sound, and undoing it
     song.createNew();

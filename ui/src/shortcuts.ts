@@ -42,6 +42,7 @@ function songShortcut(key: string, ctrl: boolean, shift: boolean) {
   if (ctrl && key === 'c') return clipActions.copy;
   if (ctrl && key === 'v') return clipActions.paste;
   if (!ctrl && key === 's') return clipActions.split;
+  if (!ctrl && key === 'j') return clipActions.join;
   return undefined;
 }
 

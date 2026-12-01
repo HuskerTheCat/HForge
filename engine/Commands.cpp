@@ -535,6 +535,95 @@ namespace
         if (a.hasProperty ("name")) clip.setName (a["name"].toString());
     }
 
+    // Glue note clips on one track into the first of them, gaps become empty space.
+    // Each clip only brings the notes you can see in it.
+    void joinClips (Song& song, const juce::var& a)
+    {
+        std::vector<te::MidiClip*> clips;
+
+        for (auto& item : list (a, "clips"))
+        {
+            auto& midi = findMidiClip (song, item);
+
+            if (midi.isLooping())
+                fail ("Looping clips can't be joined");
+
+            if (! clips.empty() && midi.getTrack() != clips.front()->getTrack())
+                fail ("Only clips on the same track can be joined");
+
+            if (std::find (clips.begin(), clips.end(), &midi) == clips.end())
+                clips.push_back (&midi);
+        }
+
+        if (clips.size() < 2)
+            fail ("Pick at least two clips to join");
+
+        std::sort (clips.begin(), clips.end(),
+                   [] (te::MidiClip* x, te::MidiClip* y) { return x->getStartBeat() < y->getStartBeat(); });
+
+        auto& first = *clips.front();
+        const auto um = &song.edit().getUndoManager();
+        const auto origin = [] (te::MidiClip& c) { return c.getStartBeat().inBeats() - c.getOffsetInBeats().inBeats(); };
+        const auto visibleEnd = [] (te::MidiClip& c) { return c.getOffsetInBeats().inBeats() + c.getLengthInBeats().inBeats(); };
+        auto end = first.getEndBeat().inBeats();
+
+        // hidden notes past its end would show up once it's longer
+        auto all = first.getSequence().getNotes();      // look them all up first, editing re-sorts
+
+        for (auto note : all)
+            if (note->getStartBeat().inBeats() >= visibleEnd (first) - 1e-6)
+                first.getSequence().removeNote (*note, um);
+
+        for (size_t i = 1; i < clips.size(); ++i)
+        {
+            auto& other = *clips[i];
+            const auto shift = origin (other) - origin (first);
+
+            for (auto& n : notesOf (other))
+                if (n.start >= other.getOffsetInBeats().inBeats() - 1e-6 && n.start < visibleEnd (other) - 1e-6)
+                    addCopy (first, n, n.start + shift, n.length, um);
+
+            end = std::max (end, other.getEndBeat().inBeats());
+            other.removeFromParent();
+        }
+
+        first.setEnd (timeAt (song.edit(), end), true);
+        makeRoom (first);
+    }
+
+    // ---- section markers (Verse, Chorus...), found by their place in the list ----
+    juce::ValueTree findMarker (Song& song, const juce::var& a)
+    {
+        const auto marker = song.markers().getChild ((int) num (a, "marker"));
+
+        if (! marker.isValid())
+            fail ("That marker is gone");
+
+        return marker;
+    }
+
+    void addMarker (Song& song, const juce::var& a)
+    {
+        juce::ValueTree marker ("MARKER");
+        marker.setProperty ("beat", atLeast (a, "beat", 0), nullptr);
+        marker.setProperty ("name", need (a, "name").toString(), nullptr);
+        song.markers().appendChild (marker, &song.edit().getUndoManager());
+    }
+
+    void setMarker (Song& song, const juce::var& a)
+    {
+        auto marker = findMarker (song, a);
+        const auto um = &song.edit().getUndoManager();
+
+        if (a.hasProperty ("beat")) marker.setProperty ("beat", atLeast (a, "beat", 0), um);
+        if (a.hasProperty ("name")) marker.setProperty ("name", a["name"].toString(), um);
+    }
+
+    void removeMarker (Song& song, const juce::var& a)
+    {
+        song.markers().removeChild (findMarker (song, a), &song.edit().getUndoManager());
+    }
+
     // ---- notes (positions are beats inside the clip) ----
     struct NoteArgs
     {
@@ -786,6 +875,8 @@ namespace
         { "removeClip", { removeClip } },   { "moveClips", { moveClips } },       { "pasteClips", { pasteClips } },
         { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },
         { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
+        { "joinClips", { joinClips } },
+        { "addMarker", { addMarker } },     { "setMarker", { setMarker } },       { "removeMarker", { removeMarker } },
         { "addNotes", { addNotes } },       { "setNotes", { setNotes } },
         { "removeNotes", { removeNotes } }, { "quantize", { quantize } },         { "humanize", { humanize } },
         { "strum", { strum } },             { "glue", { glue } },                 { "snapToKey", { snapToKey } },
