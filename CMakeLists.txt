@@ -55,6 +55,7 @@ target_sources(hforge_engine INTERFACE
     engine/Song.cpp
     engine/AudioPeaks.cpp
     engine/Samples.cpp
+    engine/Levels.cpp
     engine/Commands.cpp
     engine/SongState.cpp
     engine/Instruments.cpp
@@ -71,9 +72,11 @@ target_compile_definitions(hforge_engine INTERFACE
     JUCE_USE_CURL=0
     JUCE_PLUGINHOST_VST3=1
     TRACKTION_AIR_WINDOWS=1
+    TRACKTION_ENABLE_LIBLAME=1
     _USE_MATH_DEFINES       # airwindows wants M_PI on windows
     HFORGE_INSTRUMENTS_DIR="${CMAKE_SOURCE_DIR}/instruments"
     HFORGE_SAMPLES_DIR="${CMAKE_SOURCE_DIR}/samples"
+    HFORGE_LAME_DLL="${CMAKE_SOURCE_DIR}/lib/libmp3lame.dll"
     HFORGE_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins")
 target_link_libraries(hforge_engine INTERFACE
     tracktion::tracktion_engine

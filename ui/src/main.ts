@@ -2,6 +2,7 @@ import { pickPendingClips } from './actions';
 import { listen, send } from './bridge';
 import { el } from './dom';
 import { home } from './home';
+import { drawMeters } from './meters';
 import { panel } from './panel';
 import { homeScroll } from './pianoRoll';
 import { drawPlayhead, follow } from './playhead';
@@ -77,6 +78,7 @@ listen('transport', t => {
     clock.textContent = `${String(Math.floor(t.seconds / 60)).padStart(2, '0')}:${(t.seconds % 60).toFixed(1).padStart(4, '0')}`;
   follow();
   drawPlayhead();
+  drawMeters(t.levels);
 });
 
 listen('songs', songs => { view.songs = songs; draw(); });

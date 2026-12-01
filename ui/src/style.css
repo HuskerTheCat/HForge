@@ -62,6 +62,11 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
 
 .track-header { height: 70px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 0; background: var(--panel); border: 3px solid var(--bg); border-width: 2px 6px; border-radius: 12px; }
 .track-header.selected { box-shadow: inset 3px 0 var(--track); }
+.meter { height: 4px; border-radius: 2px; background: #151517; overflow: hidden; }
+.meter i { display: block; height: 100%; background: linear-gradient(90deg, #6fcf6f 0 70%, #f0b34a 70% 90%, #ef5350 90%); clip-path: inset(0 100% 0 0); }
+.meter.clip { box-shadow: 0 0 0 1px #ef5350; }
+.track-header .meter { position: absolute; left: 10px; right: 10px; bottom: 3px; }
+.master .meter { width: 120px; }
 .track-header:focus-within { z-index: 6; }
 .badge { width: 36px; height: 36px; flex: none; border-radius: 50%; padding: 0; color: var(--track); }
 .badge .icon svg { width: 20px; height: 20px; }
@@ -93,6 +98,10 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
 .preview i.seam { top: -3px; bottom: -6px; height: auto; width: 0; background: none; border-left: 1px dashed #ffffffaa; }
 .handle { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: ew-resize; }
 .handle.left { left: 0; right: auto; z-index: 1; }
+.clip-copy { position: absolute; top: 2px; right: 10px; z-index: 1; display: none; width: 18px; height: 16px; padding: 0; align-items: center; justify-content: center; border-radius: 4px; background: #0003; color: #17130f; cursor: pointer; }
+.clip-copy:hover { background: #0006; color: #fff; }
+.clip-copy .icon, .clip-copy svg { width: 13px; height: 13px; display: block; }
+.clip:hover .clip-copy, .clip.selected .clip-copy { display: flex; }
 .clip-name { width: 100%; padding: 0 5px; font: inherit; font-size: 11px; font-weight: 600; }
 .select-box { position: fixed; z-index: 10; border: 1px solid #fff; background: #ffffff22; pointer-events: none; }
 #playhead { position: absolute; top: 0; width: 1px; background: #fff; pointer-events: none; z-index: 2; }

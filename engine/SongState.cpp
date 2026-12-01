@@ -212,13 +212,14 @@ juce::var songState (const Song& song)
                      { "tracks", tracks } });
 }
 
-juce::var transportState (const Song& song)
+juce::var transportState (Song& song)
 {
     auto& edit = song.edit();
     const auto time = edit.getTransport().getPosition();
 
     return object ({ { "playing", edit.getTransport().isPlaying() },
                      { "seconds", time.inSeconds() },
-                     { "beat", edit.tempoSequence.toBeats (time).inBeats() } });
+                     { "beat", edit.tempoSequence.toBeats (time).inBeats() },
+                     { "levels", song.levels().take (edit) } });
 }
 }

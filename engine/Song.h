@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.h"
+#include "Levels.h"
 
 namespace hforge
 {
@@ -24,6 +25,7 @@ namespace hforge
         ~Song() override;
 
         te::Edit& edit() const                  { return *current; }
+        Levels& levels()                        { return meters; }
         juce::File file() const                 { return songFile; }
         juce::String name() const;
         bool hasUnsavedChanges() const          { return unsaved; }
@@ -36,6 +38,8 @@ namespace hforge
 
         void importMidi (const juce::File&);    // one new track per MIDI track
         void exportWav (const juce::File&);
+        void exportFlac (const juce::File&);
+        void exportMp3 (const juce::File&);     // throws if lib/libmp3lame.dll is missing
 
         double endBeat() const;                 // where the last clip stops
 
@@ -55,9 +59,11 @@ namespace hforge
         void timerCallback() override;
         void stopPreview();
         void replaceEdit (std::unique_ptr<te::Edit>, const juce::File&);
+        void render (const juce::File&, juce::AudioFormat&, int quality = 0);
 
         te::Engine& engine;
         std::unique_ptr<te::Edit> current;
+        Levels meters;                          // after the edit, so it stops listening first
         juce::File songFile;
         te::AudioTrack::Ptr previewTrack;
         std::vector<PreviewEvent> upcoming;     // in the order they're due

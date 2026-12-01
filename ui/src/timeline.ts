@@ -1,3 +1,4 @@
+import { clipActions } from './actions';
 import { send } from './bridge';
 import { automationRows } from './automation';
 import { drag, el, iconButton } from './dom';
@@ -146,13 +147,25 @@ function boxSelect(start: PointerEvent) {
   });
 }
 
+// The loop button in a clip's top right corner: copies the clip to the end of its track.
+function copyButton(clip: Clip) {
+  const button = el('button', { className: 'clip-copy', title: 'Copy to the end of the track' }, icon('loop'));
+  button.onpointerdown = e => e.stopPropagation();    // not the start of a clip drag
+  button.ondblclick = e => e.stopPropagation();       // and not the piano roll
+  button.onclick = () => {
+    if (!view.clipIds.has(clip.id)) selectClip(clip.id);
+    clipActions.duplicateToEnd();
+  };
+  return button;
+}
+
 function clipBox(clip: Clip, track: Track) {
   const { pxPerBeat } = view;
   const node = el('div', {
     className: 'clip' + (view.clipIds.has(clip.id) ? ' selected' : ''),
     style: `left:${clip.start * pxPerBeat}px;width:${clip.length * pxPerBeat}px`,
   }, el('div', { className: 'handle left' }), el('span', { textContent: clip.name }),
-  clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }));
+  clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }), copyButton(clip));
   node.dataset.id = clip.id;
 
   node.onpointerdown = e => {
@@ -181,8 +194,8 @@ function clipBox(clip: Clip, track: Track) {
 
     const grid = 1;
     const newLength = (dx: number) => Math.max(grid, snapped(clip.length + dx / pxPerBeat, grid));
-    // the left edge can't go past the end, or further left than there's clip to show
-    const newTrim = (dx: number) => Math.max(0, clip.start - clip.offset,
+    // the left edge can't go past the end. A sound file stops at its start, notes repeat.
+    const newTrim = (dx: number) => Math.max(0, clip.audio ? clip.start - clip.offset : 0,
       Math.min(clip.start + clip.length - grid, snapped(clip.start + dx / pxPerBeat, grid)));
     // how far the whole selection moves, in beats and in tracks
     const laneAt = (y: number) => lanes().findIndex(l => {
@@ -202,8 +215,11 @@ function clipBox(clip: Clip, track: Track) {
     drag(e, (dx, dy) => {
       if (resizing) node.style.width = `${newLength(dx) * pxPerBeat}px`;
       else if (trimming) {
-        node.style.left = `${newTrim(dx) * pxPerBeat}px`;
-        node.style.width = `${(clip.start + clip.length - newTrim(dx)) * pxPerBeat}px`;
+        const edge = newTrim(dx);
+        node.style.left = `${edge * pxPerBeat}px`;
+        node.style.width = `${(clip.start + clip.length - edge) * pxPerBeat}px`;
+        // the notes or waveform stay where they are, the edge just uncovers or hides them
+        node.querySelector<HTMLElement>('.preview')!.style.left = `${(clip.start - edge) * pxPerBeat}px`;
       } else {
         const down = tracksDown(e.clientY + dy);
         for (const m of moving) {
@@ -222,8 +238,8 @@ function clipBox(clip: Clip, track: Track) {
         else if (switched && view.panel) redraw();                  // the panel shows the old clip
         return;
       }
-      if (resizing) send('resizeClip', { clip: clip.id, length: newLength(dx) });
-      else if (trimming) send('trimClip', { clip: clip.id, start: newTrim(dx) });
+      if (resizing) send('resizeClip', { clip: clip.id, length: newLength(dx), repeat: view.repeat });
+      else if (trimming) send('trimClip', { clip: clip.id, start: newTrim(dx), repeat: view.repeat });
       else {
         const down = tracksDown(up.clientY);
         send('moveClips', { clips: moving.map(m => ({
@@ -284,6 +300,8 @@ export function timeline() {
       el('div', { className: 'corner tools' },
         iconButton(icon('snap'), 'Snap to the grid', () => { view.snap = !view.snap; redraw(); },
           { className: view.snap ? 'on' : '' }),
+        iconButton(icon('repeat'), 'Copy the notes when stretching a clip (off: leave the new part blank)', () => { view.repeat = !view.repeat; redraw(); },
+          { className: view.repeat ? 'on' : '' }),
         iconButton(icon('zoomOut'), 'Zoom out (Ctrl+wheel)', () => zoomTimeline(1 / 1.5)),
         iconButton(icon('zoomIn'), 'Zoom in (Ctrl+wheel)', () => zoomTimeline(1.5))),
       ruler(width)),

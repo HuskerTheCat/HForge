@@ -186,6 +186,14 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return chooseFile ("Export WAV", "*.wav", true,
                            [this] (juce::File f) { song.exportWav (f.withFileExtension ("wav")); });
 
+    if (command == "exportFlac")
+        return chooseFile ("Export FLAC", "*.flac", true,
+                           [this] (juce::File f) { song.exportFlac (f.withFileExtension ("flac")); });
+
+    if (command == "exportMp3")
+        return chooseFile ("Export MP3", "*.mp3", true,
+                           [this] (juce::File f) { song.exportMp3 (f.withFileExtension ("mp3")); });
+
     hforge::runCommand (song, command, args);
 }
 

@@ -1,5 +1,6 @@
 // Small line icons, drawn here so there's nothing to download.
 const PATHS = {
+  repeat: '<rect x="3" y="7" width="11" height="9" rx="2"/><rect x="10" y="9" width="11" height="9" rx="2"/>',
   keys: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M3 13h18"/>',
   drum: '<ellipse cx="12" cy="9" rx="8" ry="3.5"/><path d="M4 9v7c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5V9M8 12v7M16 12v7"/>',
   plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',

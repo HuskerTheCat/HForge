@@ -4,10 +4,10 @@ import { icon, logo } from './icons';
 import { clipActions } from './actions';
 import { view } from './view';
 
-function menu(label: string, items: [string, () => void][]) {
+function menu(trigger: string | HTMLElement, items: [string, () => void][], className = 'menu') {
   const list = el('div', { className: 'menu-items' },
     ...items.map(([text, run]) => button(text, () => { run(); (document.activeElement as HTMLElement)?.blur(); })));
-  return el('div', { className: 'menu' }, button(label, () => {}), list);
+  return el('div', { className }, typeof trigger === 'string' ? button(trigger, () => {}) : trigger, list);
 }
 
 export function topBar() {
@@ -23,6 +23,8 @@ export function topBar() {
       ['Import MIDI…', () => send('importMidi')],
       ['Import audio…', () => send('importAudio', { track: view.trackId, start: view.beat })],
       ['Export WAV…', () => send('exportWav')],
+      ['Export FLAC…', () => send('exportFlac')],
+      ['Export MP3…', () => send('exportMp3')],
     ]),
     menu('Edit', [
       ['Split clip at playhead  (S)', clipActions.split],
@@ -38,6 +40,10 @@ export function topBar() {
     iconButton(icon('undo'), 'Undo (Ctrl+Z)', () => send('undo'), { disabled: !song.canUndo }),
     iconButton(icon('redo'), 'Redo (Ctrl+Y)', () => send('redo'), { disabled: !song.canRedo }),
     el('span', { className: 'song-name', textContent: song.name + (song.unsaved ? ' •' : '') }),
-    el('button', { className: 'accent export', onclick: () => send('exportWav') }, icon('down'), 'Export'),
+    menu(el('button', { className: 'accent export' }, icon('down'), 'Export'), [
+      ['WAV  (full quality)', () => send('exportWav')],
+      ['FLAC  (smaller, same quality)', () => send('exportFlac')],
+      ['MP3  (smallest, works everywhere)', () => send('exportMp3')],
+    ], 'menu more'),
   );
 }

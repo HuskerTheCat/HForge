@@ -3,4 +3,5 @@ ui/node_modules/
 ui/dist/
 instruments/
 samples/
+lib/
 plugins/

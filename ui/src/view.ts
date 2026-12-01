@@ -9,6 +9,7 @@ export const view = {
   songs: [] as SavedSong[],   // what the song picker lists
   pxPerBeat: 16,
   snap: true,
+  repeat: false,              // true: stretching a note clip copies its notes into the new part, false: leaves it blank
   snapSize: 0.25,             // beats, used in the piano roll
   rollZoom: 48,               // pixels per beat in the piano roll
   noteLength: 0.5,            // length of the next note you draw

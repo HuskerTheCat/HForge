@@ -39,6 +39,14 @@ export const clipActions = {
     const span = Math.max(...picked.map(p => p.clip.start + p.clip.length)) - Math.min(...picked.map(p => p.clip.start));
     pasteAll(picked.map(p => ({ clip: p.clip.id, track: p.track.id, start: p.clip.start + span })));
   },
+  // the loop button: copies go after everything on their tracks, so pressing it again never stacks them
+  duplicateToEnd() {
+    const picked = pickedClips();
+    if (!picked.length) return;
+    const end = Math.max(...picked.flatMap(p => p.track.clips.map(c => c.start + c.length)));
+    const first = Math.min(...picked.map(p => p.clip.start));
+    pasteAll(picked.map(p => ({ clip: p.clip.id, track: p.track.id, start: end + p.clip.start - first })));
+  },
   copy() {
     if (view.clipIds.size) copiedClips = [...view.clipIds];
   },

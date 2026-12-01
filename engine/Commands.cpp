@@ -257,8 +257,28 @@ namespace
         clip.setStart (timeAt (song.edit(), start), false, true);
     }
 
-    // Dragging a note clip longer than its notes makes it loop, like Soundtrap.
-    // Audio clips just stop at the end of their file.
+    // ---- stretching clips ----
+    struct NoteCopy { int pitch, velocity; double start, length; };
+
+    std::vector<NoteCopy> notesOf (te::MidiClip& clip)
+    {
+        std::vector<NoteCopy> all;
+
+        for (auto note : clip.getSequence().getNotes())
+            all.push_back ({ note->getNoteNumber(), note->getVelocity(),
+                             note->getStartBeat().inBeats(), note->getLengthBeats().inBeats() });
+
+        return all;
+    }
+
+    void addCopy (te::MidiClip& clip, const NoteCopy& n, double start, double length, juce::UndoManager* um)
+    {
+        clip.getSequence().addNote (n.pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (length),
+                                    n.velocity, 0, um);
+    }
+
+    // Stretching a note clip on the right repeats its notes into the new part (unless told not to).
+    // A clip that already loops keeps looping instead. Audio clips just stop at the end of their file.
     void resizeClip (Song& song, const juce::var& a)
     {
         auto& clip = findClip (song, a);
@@ -271,9 +291,27 @@ namespace
             const auto position = clip.getPosition();
             end = std::min (end, position.getStart() + (audio->getSourceLength() - position.getOffset()));
         }
-        else if (! clip.isLooping() && length > clip.getLengthInBeats().inBeats())
+        else if (auto midi = dynamic_cast<te::MidiClip*> (&clip))
         {
-            clip.setLoopRangeBeats ({ te::BeatPosition(), clip.getLengthInBeats() });
+            const auto now = clip.getLengthInBeats().inBeats();
+            const auto period = now + clip.getOffsetInBeats().inBeats();
+
+            const auto um = &song.edit().getUndoManager();
+
+            if (length > now && ! clip.isLooping() && (bool) need (a, "repeat"))
+                for (auto& n : notesOf (*midi))
+                    for (auto at = n.start + period; n.start < period && at < period + length - now - 1e-6; at += period)
+                        addCopy (*midi, n, at, std::min (n.length, period + length - now - at), um);
+
+            // making it shorter cuts off the notes that no longer fit
+            if (length < now)
+            {
+                auto all = midi->getSequence().getNotes();      // look them all up first, editing re-sorts
+
+                for (auto note : all)
+                    if (note->getStartBeat().inBeats() >= period - now + length - 1e-6)
+                        midi->getSequence().removeNote (*note, um);
+            }
         }
 
         clip.setEnd (end, true);
@@ -355,6 +393,8 @@ namespace
     }
 
     // Drag a clip's left edge: the end stays put and what's inside stays where it was.
+    // Past the start of its notes a note clip slides them right to make room, and repeats
+    // them into it unless told not to. An audio clip can't go past the start of its file.
     void trimClip (Song& song, const juce::var& a)
     {
         auto& clip = findClip (song, a);
@@ -365,10 +405,34 @@ namespace
             fail ("The clip is too short to trim there");
 
         const auto start = timeAt (song.edit(), beat);
-        const auto offset = position.getOffset() + (start - position.getStart());
+        auto offset = position.getOffset() + (start - position.getStart());
 
         if (offset < te::TimeDuration())
-            fail ("There's nothing more of the clip to show on the left");
+        {
+            auto midi = dynamic_cast<te::MidiClip*> (&clip);
+
+            if (midi == nullptr)
+                fail ("There's nothing more of the sound to show on the left");
+
+            if (clip.isLooping())
+                fail ("This clip already loops, so there's no more to show on the left");
+
+            const auto um = &song.edit().getUndoManager();
+            const auto repeat = (bool) need (a, "repeat");
+            const auto extra = clip.getStartBeat().inBeats() - beat - clip.getOffsetInBeats().inBeats();
+            const auto period = clip.getLengthInBeats().inBeats() + clip.getOffsetInBeats().inBeats();
+            const auto before = notesOf (*midi);
+            auto all = midi->getSequence().getNotes();      // look them all up first, editing re-sorts
+
+            for (auto note : all)
+                note->setStartAndLength (note->getStartBeat() + te::BeatDuration::fromBeats (extra), note->getLengthBeats(), um);
+
+            for (auto& n : before)
+                for (auto at = n.start + extra - period; repeat && n.start < period && at > -1e-6; at -= period)
+                    addCopy (*midi, n, std::max (0.0, at), n.length, um);
+
+            offset = te::TimeDuration();
+        }
 
         clip.setPosition ({ { start, position.getEnd() }, offset });
     }

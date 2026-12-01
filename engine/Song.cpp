@@ -107,9 +107,11 @@ void Song::replaceEdit (std::unique_ptr<te::Edit> next, const juce::File& file)
     if (current != nullptr)
         current->getTransport().stop (false, true);
 
+    meters.forget();
     current = std::move (next);
     songFile = file;
     current->editFileRetriever = [this] { return songFile; };     // so audio paths stay relative to the song
+    addMasterMeter (*current);
     current->getUndoManager().clearUndoHistory();
     current->getTransport().ensureContextAllocated();
     unsaved = false;
@@ -288,15 +290,37 @@ void Song::importMidi (const juce::File& file)
 
 void Song::exportWav (const juce::File& file)
 {
+    juce::WavAudioFormat wav;
+    render (file, wav);
+}
+
+void Song::exportFlac (const juce::File& file)
+{
+    juce::FlacAudioFormat flac;
+    render (file, flac);
+}
+
+void Song::exportMp3 (const juce::File& file)
+{
+    te::LibLameEncoderAudioFormat mp3 (HFORGE_LAME_DLL);
+
+    if (! mp3.isLibraryLoaded())
+        fail ("MP3 export needs lib/libmp3lame.dll in the HForge folder");
+
+    render (file, mp3, 0);      // option 0 is the best variable bit rate (V0)
+}
+
+void Song::render (const juce::File& file, juce::AudioFormat& format, int quality)
+{
     auto& edit = *current;
 
     if (endBeat() == 0)
         fail ("Nothing to export yet");
 
-    juce::WavAudioFormat wav;
     te::Renderer::Parameters params (edit);
     params.destFile = file;
-    params.audioFormat = &wav;
+    params.audioFormat = &format;
+    params.quality = quality;
     params.bitDepth = 24;
     params.time = { te::TimePosition(), edit.tempoSequence.toTime (te::BeatPosition::fromBeats (endBeat())) };
     params.endAllowance = te::TimeDuration::fromSeconds (3.0);

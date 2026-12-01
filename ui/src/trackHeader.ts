@@ -1,6 +1,7 @@
 import { send } from './bridge';
 import { button, el, iconButton, knob, slider } from './dom';
 import { icon } from './icons';
+import { meter } from './meters';
 import type { Instrument, Track } from './types';
 import { isDrums, redraw, view, type Panel } from './view';
 
@@ -65,6 +66,7 @@ export function trackHeader(track: Track) {
     { className: 'badge' + (broken ? ' broken' : '') });
 
   const header = el('div', { className: 'track-header' + (view.trackId === track.id ? ' selected' : '') },
+    meter(track.id),
     badge,
     el('div', { className: 'track-main' },
       el('div', { className: 'row' }, name, moreMenu(track)),

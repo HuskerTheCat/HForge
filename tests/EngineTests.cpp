@@ -123,8 +123,10 @@ int main()
     run (song, "redo");
     check (near (clips (song, 0)[0]["notes"][0]["start"], 0.0), "redo");
 
-    run (song, "resizeClip", "{\"clip\":" + clip + ",\"length\":16}");
-    check (near (clips (song, 0)[0]["length"], 16) && near (clips (song, 0)[0]["loop"], 4), "stretching loops the clip");
+    run (song, "resizeClip", "{\"clip\":" + clip + ",\"length\":16,\"repeat\":true}");
+    check (near (clips (song, 0)[0]["length"], 16) && near (clips (song, 0)[0]["loop"], 0)
+             && clips (song, 0)[0]["notes"].size() == 4 && near (clips (song, 0)[0]["notes"][3]["start"], 12),
+           "stretching repeats the notes");
 
     run (song, "setSong", R"({"loopStart":4,"loopEnd":8})");
     run (song, "setSong", R"({"bpm":170})");
@@ -136,7 +138,7 @@ int main()
     run (song, "duplicateClip", "{\"clip\":" + clip + "}");
     check (clips (song, 0).size() == 2 && near (clips (song, 0)[1]["start"], 16)
              && clips (song, 0)[1]["id"] != clips (song, 0)[0]["id"]
-             && clips (song, 0)[1]["notes"].size() == 1,
+             && clips (song, 0)[1]["notes"].size() == 4,
            "duplicate goes right after");
 
     run (song, "splitClip", "{\"clip\":" + clip + ",\"beat\":8}");
@@ -159,6 +161,28 @@ int main()
     check (throws ([&] { run (song, "trimClip", "{\"clip\":" + clip + ",\"start\":8}"); }), "trimming past the end errors");
     run (song, "undo");
     check (near (clips (song, 0)[0]["start"], 0) && near (clips (song, 0)[0]["length"], 8), "undo takes the trim back");
+
+    run (song, "addClip", "{\"track\":" + track + ",\"start\":40,\"length\":4}");
+    const auto fresh = q (clips (song, 0)[3]["id"]);
+    run (song, "addNotes", "{\"clip\":" + fresh + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":1,\"velocity\":100}]}");
+    run (song, "trimClip", "{\"clip\":" + fresh + ",\"start\":36,\"repeat\":true}");
+    check (near (clips (song, 0)[3]["start"], 36) && near (clips (song, 0)[3]["length"], 8)
+             && near (clips (song, 0)[3]["offset"], 0) && clips (song, 0)[3]["notes"].size() == 2
+             && near (clips (song, 0)[3]["notes"][0]["start"], 0) && near (clips (song, 0)[3]["notes"][1]["start"], 4),
+           "a note clip stretches left by repeating its notes");
+    run (song, "trimClip", "{\"clip\":" + fresh + ",\"start\":35,\"repeat\":false}");
+    check (near (clips (song, 0)[3]["start"], 35) && clips (song, 0)[3]["notes"].size() == 2
+             && near (clips (song, 0)[3]["notes"][0]["start"], 1), "without repeat the notes just slide right");
+    run (song, "resizeClip", "{\"clip\":" + fresh + ",\"length\":12,\"repeat\":false}");
+    check (near (clips (song, 0)[3]["length"], 12) && clips (song, 0)[3]["notes"].size() == 2, "stretching right without repeat");
+    run (song, "resizeClip", "{\"clip\":" + fresh + ",\"length\":18,\"repeat\":true}");
+    check (clips (song, 0)[3]["notes"].size() == 4, "stretching right repeats the notes");
+    run (song, "resizeClip", "{\"clip\":" + fresh + ",\"length\":10,\"repeat\":false}");
+    check (near (clips (song, 0)[3]["length"], 10) && clips (song, 0)[3]["notes"].size() == 2,
+           "making a clip shorter cuts off the notes past the end");
+    for (int i = 0; i < 7; ++i)
+        run (song, "undo");
+    check (clips (song, 0).size() == 3, "undo takes the new clip and its stretching back");
 
     run (song, "setClip", "{\"clip\":" + clip + ",\"name\":\"Verse\"}");
     check (clips (song, 0)[0]["name"] == "Verse", "rename a clip");
@@ -727,12 +751,44 @@ int main()
     song.exportWav (dir.getChildFile ("sample.wav"));
     check (loudest (audio (dir.getChildFile ("sample.wav"))) > 0.1f, "and still plays");
 
+    song.exportFlac (dir.getChildFile ("sample.flac"));
+    check (loudest (audio (dir.getChildFile ("sample.flac"))) > 0.1f, "FLAC export has the same sound");
+
+    song.exportMp3 (dir.getChildFile ("sample.mp3"));
+    check (loudest (audio (dir.getChildFile ("sample.mp3"))) > 0.1f, "MP3 export has the same sound");
+
     const auto sampled = q (tracks (song)[0]["id"]);
     run (song, "setTrack", "{\"track\":" + sampled + ",\"instrument\":\"" + organ + "\"}");
     check (tracks (song)[0]["instrument"] == organ && clips (song, 0)[0]["notes"].size() == 1, "swap a sample for a soundfont");
     run (song, "setTrack", "{\"track\":" + sampled + ",\"instrument\":\"sample:Starter Kit\"}");
     check (tracks (song)[0]["instrument"] == "sample:Starter Kit" && tracks (song)[0]["effects"].size() == 0,
            "and a soundfont for a sample kit");
+
+    // level meters
+    song.createNew();
+    check ((double) song.levels().take (song.edit())["master"] < -90 && song.levels().take (song.edit())["tracks"].size() == 0,
+           "an empty song is silent on the meters");
+
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    song.levels().take (song.edit());       // starts listening to the new track
+
+    // offline renders don't pass through the live meters, so feed them a half-volume signal directly
+    juce::AudioBuffer<float> halfScale (2, 512);
+
+    for (int channel = 0; channel < 2; ++channel)
+        juce::FloatVectorOperations::fill (halfScale.getWritePointer (channel), 0.5f, 512);
+
+    song.edit().getMasterPluginList().getPluginsOfType<te::LevelMeterPlugin>().getFirst()->measurer.processBuffer (halfScale, 0, 512);
+    te::getAudioTracks (song.edit()).getFirst()->getLevelMeterPlugin()->measurer.processBuffer (halfScale, 0, 512);
+
+    const auto meters = song.levels().take (song.edit());
+    check (meters["tracks"].size() == 1 && meters["tracks"][0]["id"] == tracks (song)[0]["id"]
+             && std::abs ((double) meters["tracks"][0]["level"] + 6.0) < 1.0
+             && std::abs ((double) meters["master"] + 6.0) < 1.0,
+           "meters read the level of what plays");
+    check ((double) song.levels().take (song.edit())["master"] < -90, "and drop back once it's quiet");
+    run (song, "removeTrack", "{\"track\":" + q (tracks (song)[0]["id"]) + "}");
+    check (song.levels().take (song.edit())["tracks"].size() == 0, "a deleted track leaves the meters");
 
     // MIDI import
     juce::MidiFile midi;
