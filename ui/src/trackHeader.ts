@@ -110,7 +110,7 @@ function resizer(track: Track) {
   return edge;
 }
 
-const panText = (pan: number) =>
+export const panText = (pan: number) =>
   Math.abs(pan) < 0.005 ? 'centre' : `${Math.round(Math.abs(pan) * 100)}% ${pan < 0 ? 'left' : 'right'}`;
 
 // shows its level in dB while you hover or drag, double-click puts it back to 0 dB

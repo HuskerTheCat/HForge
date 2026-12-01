@@ -763,6 +763,13 @@ int main (int argc, char** argv)
     const auto beep = render ("beep.wav");
     check (beep.getMagnitude (0, beep.getNumSamples()) > 0.05f, "VST3 instrument makes sound");
 
+        run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":0.3},{\"beat\":4,\"value\":1}]}");
+        const auto bent = tracks (song)[0]["automation"][0]["points"];
+        check (near (bent[0]["curve"], 0.3) && near (bent[1]["curve"], 0), "a bend on a line is kept");
+        run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":2}]}");
+        check (near (tracks (song)[0]["automation"][0]["points"][0]["curve"], 0.5), "a bend can't go past 0.5");
+        run (song, "setAutomation", line + "\"points\":[]}");
+
     run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + ",\"index\":0}");
     check (effects().size() == 1 && effects()[0]["name"] == "HForgeTestGain" && (bool) effects()[0]["isPlugin"], "VST3 effect");
     const auto quieter = render ("quieter.wav");

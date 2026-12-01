@@ -17,13 +17,16 @@ export function meter(key: string) {
 }
 
 function draw(node: HTMLElement, dB: number, now: number) {
-  const key = node.dataset.key!;
+  const tall = node.classList.contains('tall');
+  const key = node.dataset.key! + (tall ? ' tall' : '');      // a track's two meters ease down on their own
   const target = Math.max(0, Math.min(100, (dB - FLOOR) / -FLOOR * 100));
   const percent = Math.max(target, (shown.get(key) ?? 0) - FALL);
   shown.set(key, percent);
   if (dB >= 0) clipUntil.set(key, now + CLIP_HOLD);
 
-  (node.firstElementChild as HTMLElement).style.clipPath = `inset(0 ${100 - percent}% 0 0)`;
+  const hidden = 100 - percent;       // the unlit part, from the right on a bar and from the top on a tall meter
+  (node.firstElementChild as HTMLElement).style.clipPath =
+    tall ? `inset(${hidden}% 0 0 0)` : `inset(0 ${hidden}% 0 0)`;
   node.classList.toggle('clip', now < (clipUntil.get(key) ?? 0));
 }
 

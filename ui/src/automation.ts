@@ -10,6 +10,15 @@ const PAD = 6;
 const y = (value: number) => PAD + (1 - value) * (HEIGHT - 2 * PAD);
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
+const MAX_BEND = 0.5;       // how far a segment can curve, 0 is straight
+
+// where a bent segment's pull point sits, worked out the way the engine does it
+function bend(a: Point, b: Point) {
+  const c = (a.curve ?? 0) * 2;
+  const run = b.beat - a.beat, rise = Math.abs(b.value - a.value);
+  return { beat: a.beat + run / 2 * (1 + c), value: Math.min(a.value, b.value) + rise / 2 * (1 - c) };
+}
+
 // lanes with a line, then ones just added. Volume when there's nothing yet.
 function shown(track: Track): Knob[] {
   const keys = new Set([...track.automation.map(a => a.key), ...(view.extraLanes.get(track.id) ?? [])]);
@@ -18,7 +27,7 @@ function shown(track: Track): Knob[] {
 }
 
 function setPoints(track: Track, knob: Knob, points: Point[]) {
-  send('setAutomation', { track: track.id, key: knob.key, points: points.map(({ beat, value }) => ({ beat, value })) });
+  send('setAutomation', { track: track.id, key: knob.key, points: points.map(({ beat, value, curve }) => ({ beat, value, curve })) });
 }
 
 function header(track: Track, knob: Knob, line: Line | undefined) {
@@ -51,12 +60,35 @@ function lane(track: Track, knob: Knob, line: Line | undefined, width: number) {
   const path = document.createElementNS(svg.namespaceURI, 'path') as SVGPathElement;
   svg.append(path);
 
+  // the diamonds on the middle of each line segment, drag one up or down to bend the segment
+  const handles: HTMLElement[] = [];
+  const place = (sorted: Point[]) => {
+    sorted.slice(0, -1).forEach((a, i) => {
+      const b = sorted[i + 1];
+      if (!handles[i]) {
+        handles[i] = el('b', { title: 'Drag to bend the line, right-click to straighten it' });
+        node.append(handles[i]);
+      }
+      const c = bend(a, b);
+      handles[i].hidden = a.value === b.value || a.beat === b.beat;
+      Object.assign(handles[i].style, {
+        left: `${(a.beat + 2 * c.beat + b.beat) / 4 * px}px`, top: `${y((a.value + 2 * c.value + b.value) / 4)}px` });
+    });
+    handles.slice(Math.max(sorted.length - 1, 0)).forEach(h => { h.hidden = true; });
+  };
+
   // flat before the first point and after the last, which is how it plays
   const trace = (list: Point[]) => {
     const sorted = [...list].sort((a, b) => a.beat - b.beat);
     const first = sorted[0]?.value ?? knob.value;
     const last = sorted[sorted.length - 1]?.value ?? knob.value;
-    path.setAttribute('d', `M0 ${y(first)} ` + sorted.map(p => `L${p.beat * px} ${y(p.value)} `).join('') + `L${width} ${y(last)}`);
+    let d = `M0 ${y(first)} `;
+    sorted.forEach((p, i) => {
+      const c = sorted[i - 1]?.curve ? bend(sorted[i - 1], p) : undefined;
+      d += `${c ? `Q${c.beat * px} ${y(c.value)}` : 'L'} ${p.beat * px} ${y(p.value)} `;
+    });
+    path.setAttribute('d', d + `L${width} ${y(last)}`);
+    place(sorted);
   };
   trace(points);
 
@@ -68,6 +100,9 @@ function lane(track: Track, knob: Knob, line: Line | undefined, width: number) {
   node.onpointerdown = e => {
     const area = node.getBoundingClientRect();
     let index = dots.indexOf(e.target as HTMLElement);
+
+    const segment = handles.indexOf(e.target as HTMLElement);
+    if (segment >= 0) return bendSegment(e, segment);
 
     if (e.button === 2) {
       if (index >= 0) setPoints(track, knob, points.filter((_, i) => i !== index));
@@ -91,11 +126,28 @@ function lane(track: Track, knob: Knob, line: Line | undefined, width: number) {
     // keep the point under the mouse the same distance from where it was grabbed
     const from = { ...next[index] };
     const move = (dx: number, dy: number) => {
-      next[index] = at(from.beat * px + dx, y(from.value) + dy);
+      next[index] = { ...at(from.beat * px + dx, y(from.value) + dy), curve: from.curve };
       Object.assign(dots[index].style, { left: `${next[index].beat * px}px`, top: `${y(next[index].value)}px` });
       trace(next);
     };
     drag(e, move, (dx, dy) => { if (added || dx || dy) setPoints(track, knob, next); });
+  };
+
+  // dragging a diamond moves the middle of the segment up or down, which sets how much it bends
+  const bendSegment = (e: PointerEvent, segment: number) => {
+    const next = points.map(p => ({ ...p }));
+    const [a, b] = [next[segment], next[segment + 1]];
+    if (e.button === 2) { a.curve = 0; return setPoints(track, knob, next); }
+    if (e.button !== 0) return;
+
+    const rise = Math.abs(b.value - a.value);
+    const straight = (a.value + b.value) / 2;
+    const from = straight - rise / 2 * (a.curve ?? 0);        // where the middle of the segment is now
+    const move = (_: number, dy: number) => {
+      a.curve = clamp(2 * (straight - (from - dy / (HEIGHT - 2 * PAD))) / rise, -MAX_BEND, MAX_BEND);
+      trace(next);
+    };
+    drag(e, move, (_, dy) => { if (dy) setPoints(track, knob, next); });
   };
   return node;
 }

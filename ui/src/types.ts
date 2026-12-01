@@ -21,7 +21,7 @@ export interface Effect {
 
 // automation: values are 0 to 1 across the knob's range
 export interface Knob { key: string; name: string; value: number }
-export interface Point { beat: number; value: number; label?: string }
+export interface Point { beat: number; value: number; curve?: number; label?: string }     // curve bends the line to the next point, -0.5 to 0.5
 export interface Line { key: string; enabled: boolean; points: Point[] }
 
 export interface Track {

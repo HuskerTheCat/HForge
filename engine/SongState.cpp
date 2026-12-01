@@ -128,6 +128,7 @@ namespace
 
             if (! drawn.isEmpty())
                 lines.add (object ({ { "key", knob.key }, { "enabled", isLineEnabled (p) }, { "points", drawn } }));
+                                     { "curve", point.curve },
         }
     }
 

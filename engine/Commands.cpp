@@ -477,7 +477,8 @@ namespace
         std::vector<Point> next;
 
         for (auto& p : list (a, "points"))
-            next.push_back ({ atLeast (p, "beat", 0), (float) num (p, "value") });
+            next.push_back ({ atLeast (p, "beat", 0), (float) num (p, "value"),
+                              p.hasProperty ("curve") ? (float) num (p, "curve") : 0.0f });
 
         setPoints (*knob.parameter, next);
     }

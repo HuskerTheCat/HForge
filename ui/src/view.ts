@@ -1,7 +1,7 @@
 // Things that only matter to the screen. The song itself lives in the engine.
 import type { Clip, SavedSong, SongState, Track } from './types';
 
-export type Panel = '' | 'instrument' | 'chords' | 'effects' | 'roll' | 'master' | 'loops';
+export type Panel = '' | 'instrument' | 'chords' | 'effects' | 'roll' | 'master' | 'mixer' | 'loops';
 
 export const view = {
   song: undefined as unknown as SongState,

@@ -49,7 +49,8 @@ void setPoints (te::AutomatableParameter& p, std::vector<Point> next)
 
     for (auto& point : next)
         curve.addPoint (te::EditPosition (te::BeatPosition::fromBeats (point.beat)),
-                        p.valueRange.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, point.value)), 0.0f, um);
+                        p.valueRange.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, point.value)),
+                        juce::jlimit (-0.5f, 0.5f, point.curve), um);
 
     if (next.empty())
         restoreKnob (p);    // back to where the knob was left
@@ -63,7 +64,7 @@ std::vector<Point> points (te::AutomatableParameter& p)
 
     for (int i = 0; i < curve.getNumPoints(); ++i)
         found.push_back ({ te::toBeats (curve.getPointPosition (i), tempo).inBeats(),
-                           p.valueRange.convertTo0to1 (curve.getPointValue (i)) });
+                           p.valueRange.convertTo0to1 (curve.getPointValue (i)), curve.getPointCurve (i) });
 
     return found;
 }

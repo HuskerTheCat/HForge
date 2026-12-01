@@ -15,5 +15,6 @@ export function sideRail() {
     open('instrument', icon('note'), 'Instruments'),
     open('effects', el('b', { textContent: 'Fx' }), 'Effects'),
     open('chords', icon('keys'), 'Chords'),
+    open('mixer', el('b', { textContent: 'Mix' }), 'Mixer'),
     open('loops', icon('loop'), 'Loops'));
 }

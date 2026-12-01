@@ -11,7 +11,9 @@ namespace hforge
         te::AutomatableParameter* parameter = nullptr;
     };
 
-    struct Point { double beat; float value; };
+    // curve bends the line on its way to the next point: 0 is straight, -0.5 bends it toward the top left
+    // of the gap between the two points and 0.5 toward the bottom right
+    struct Point { double beat; float value; float curve = 0; };
 
     std::vector<Knob> knobs (te::AudioTrack&);
     Knob findKnob (te::AudioTrack&, const juce::String& key);       // throws
