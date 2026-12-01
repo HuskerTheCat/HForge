@@ -74,6 +74,25 @@ const EFFECT_PATHS: Record<string, string> = {
   'Bite': '<path d="M3 8l3 6 3-6 3 6 3-6 3 6 3-6"/>',
 };
 
+// One per category in the instrument picker
+const INSTRUMENT_PATHS: Record<string, string> = {
+  'Piano': PATHS.keys,
+  'Mallets': '<rect x="4" y="5" width="16" height="3" rx="1.5"/><rect x="6" y="10" width="12" height="3" rx="1.5"/><rect x="8" y="15" width="8" height="3" rx="1.5"/>',
+  'Organ': '<path d="M4 18V10M8 18V5M12 18V8M16 18V5M20 18V10M3 21h18"/>',
+  'Guitar': '<circle cx="8" cy="16" r="4.5"/><path d="M11.5 12.5L20 4M17 3l4 4"/>',
+  'Bass': '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M8 7h.01M12 7h.01M16 7h.01" stroke-width="3"/>',
+  'Strings': '<ellipse cx="12" cy="15" rx="5" ry="6"/><path d="M12 9V3M10 15h4M9 21h6"/>',
+  'Brass': '<path d="M3 10h8l9-4v12l-9-4H3zM7 14v3a2 2 0 0 0 4 0v-3"/>',
+  'Woodwind': '<path d="M3 17L17 3l4 4L7 21zM9 11l2 2M13 7l2 2"/>',
+  'Synth': '<path d="M3 18L9 6v12l6-12v12l6-6"/>',
+  'World': '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  'Drums': PATHS.drum,
+  'Sound effects': '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+  'More variations': '<rect x="4" y="4" width="12" height="12" rx="2"/><path d="M8 20h12V8"/>',
+  'My samples': '<path d="M4 11v2M7 9v6M10 5v14M13 8v8M16 6v12M19 10v4"/>',
+  'VST3 plugins': PATHS.plug,
+};
+
 function draw(paths: string) {
   const node = document.createElement('span');
   node.className = 'icon';
@@ -89,6 +108,11 @@ export function icon(name: keyof typeof PATHS) {
 export function effectIcon(name: string) {
   if (!(name in EFFECT_PATHS)) throw new Error(`No icon for the effect ${name}`);
   return draw(EFFECT_PATHS[name]);
+}
+
+export function instrumentIcon(category: string) {
+  if (!(category in INSTRUMENT_PATHS)) throw new Error(`No icon for the instrument category ${category}`);
+  return draw(INSTRUMENT_PATHS[category]);
 }
 
 // The app logo: the flame bars from the app icon, then the name.

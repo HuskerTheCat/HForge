@@ -1,16 +1,22 @@
 import { preview, send } from './bridge';
 import { button, el } from './dom';
+import { instrumentIcon } from './icons';
 import type { Instrument } from './types';
 import { redraw, selectedTrack, view } from './view';
 
-// the standard order every .sf2 "General MIDI" set follows, 8 sounds each
-const FAMILIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass',
-  'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth effects', 'World', 'Percussion', 'Sound effects'];
+// the standard order every .sf2 "General MIDI" set follows, 8 sounds each, folded into
+// the categories you'd look for (strings and choirs together, all the synths together...)
+const FAMILIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Strings', 'Brass',
+  'Woodwind', 'Woodwind', 'Synth', 'Synth', 'Synth', 'World', 'Drums', 'Sound effects'];
+
+// the order the categories show on the left
+const CATEGORIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Brass', 'Woodwind', 'Synth',
+  'World', 'Drums', 'Sound effects', 'More variations', 'My samples', 'VST3 plugins'];
 
 function family(i: Instrument) {
   if (i.font === 'VST3') return 'VST3 plugins';
   if (i.font === 'Samples') return 'My samples';
-  return i.bank === 128 ? 'Drum kits' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
+  return i.bank === 128 ? 'Drums' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
 }
 
 export function instrumentPicker() {
@@ -19,27 +25,30 @@ export function instrumentPicker() {
 
   // only say which .sf2 a sound is from when there's more than one
   const fonts = new Set(view.song.instruments.filter(i => i.font !== 'VST3' && i.font !== 'Samples').map(i => i.font));
-  const groupName = (i: Instrument) =>
-    fonts.size > 1 && i.font !== 'VST3' && i.font !== 'Samples' ? `${family(i)} · ${i.font.replace(/\.sf2$/i, '')}` : family(i);
+  const fontTag = (i: Instrument) =>
+    fonts.size > 1 && fonts.has(i.font) ? el('small', { textContent: i.font.replace(/\.sf2$/i, '') }) : '';
 
-  const groups = new Map<string, Instrument[]>();
-  for (const i of view.song.instruments)
-    groups.set(groupName(i), [...(groups.get(groupName(i)) ?? []), i]);
+  const groups = new Map<string, Instrument[]>(CATEGORIES.map(name => [name, []]));
+  for (const i of view.song.instruments) groups.get(family(i))!.push(i);
+  for (const [name, items] of groups) if (items.length === 0) groups.delete(name);
 
   // open on the picked category, else the one the track's sound is in
   const current = view.song.instruments.find(i => i.id === track.instrument);
-  const open = groups.has(view.family) ? view.family : current ? groupName(current) : [...groups.keys()][0];
+  const open = groups.has(view.family) ? view.family : current ? family(current) : [...groups.keys()][0];
 
   const categories = el('div', { className: 'categories' }, ...[...groups.keys()].map(name =>
-    button(name, () => { view.family = name; view.search = ''; redraw(); },
-      { className: name === open ? 'on' : '' })));
+    el('button', { onclick: () => { view.family = name; view.search = ''; redraw(); }, className: name === open ? 'on' : '' },
+      instrumentIcon(name), name)));
 
   const list = el('div', { id: 'instrument-list' }, ...[...groups].map(([name, items]) =>
     el('div', { className: 'family' }, el('h4', { textContent: name }),
-      el('div', { className: 'presets' }, ...items.map(i => button(i.name, () => {
-        send('setTrack', { track: track.id, instrument: i.id });
-        preview(track.id, i.bank === 128 ? [36, 42] : [60, 64, 67]);
-      }, { className: track.instrument === i.id ? 'on' : '' }))))));
+      el('div', { className: 'presets' }, ...items.map(i => el('button', {
+        className: track.instrument === i.id ? 'on' : '',
+        onclick: () => {
+          send('setTrack', { track: track.id, instrument: i.id });
+          preview(track.id, i.bank === 128 ? [36, 42] : [60, 64, 67]);
+        },
+      }, i.name, fontTag(i)))))));
 
   const picker = el('div', { className: 'picker' });
   const search = el('input', { type: 'text', placeholder: 'Search all sounds…', value: view.search });
