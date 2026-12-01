@@ -42,11 +42,13 @@ function dropSongsOn(node: HTMLElement, folder: string) {
   };
 }
 
-type Format = 'wav' | 'flac' | 'mp3';
+type Format = 'wav' | 'flac' | 'mp3' | 'mid' | 'stems';
 const FORMATS: [Format, string][] = [
   ['wav', 'WAV (full quality)'],
   ['flac', 'FLAC (smaller, same quality)'],
   ['mp3', 'MP3 (smallest, works everywhere)'],
+  ['mid', 'MIDI (just the notes)'],
+  ['stems', 'Stems (a WAV for every track, in a folder)'],
 ];
 
 // the song being exported from the picker, while its window is up

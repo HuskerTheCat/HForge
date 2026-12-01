@@ -474,7 +474,52 @@ void Song::exportMp3 (const juce::File& file)
     render (file, mp3, 0);      // option 0 is the best variable bit rate (V0)
 }
 
+void Song::exportMidi (const juce::File& file)
+{
+    renderTo (file, [] (te::Renderer::Parameters& params)
+    {
+        params.audioFormat = nullptr;
+        params.createMidiFile = true;
+    });
+}
+
+void Song::exportStems (const juce::File& folder)
+{
+    if (endBeat() == 0)
+        fail ("Nothing to export yet");
+
+    folder.createDirectory();
+    juce::WavAudioFormat wav;
+    int number = 0;
+
+    for (auto track : te::getAudioTracks (*current))
+    {
+        if (track->getClips().isEmpty())
+            continue;
+
+        const auto name = juce::String (++number).paddedLeft ('0', 2) + " " + track->getName();
+        const juce::Array<te::Track*> only { track };
+
+        renderTo (folder.getChildFile (juce::File::createLegalFileName (name) + ".wav"),
+                  [&] (te::Renderer::Parameters& params)
+                  {
+                      params.audioFormat = &wav;
+                      params.tracksToDo = te::toBitSet (only);
+                  });
+    }
+}
+
 void Song::render (const juce::File& file, juce::AudioFormat& format, int quality)
+{
+    renderTo (file, [&] (te::Renderer::Parameters& params)
+    {
+        params.audioFormat = &format;
+        params.quality = quality;
+    });
+}
+
+// the whole song unless `adjust` picks fewer tracks or a different format
+void Song::renderTo (const juce::File& file, const std::function<void (te::Renderer::Parameters&)>& adjust)
 {
     auto& edit = *current;
 
@@ -483,14 +528,13 @@ void Song::render (const juce::File& file, juce::AudioFormat& format, int qualit
 
     te::Renderer::Parameters params (edit);
     params.destFile = file;
-    params.audioFormat = &format;
-    params.quality = quality;
     params.bitDepth = 24;
     params.time = { te::TimePosition(), edit.tempoSequence.toTime (te::BeatPosition::fromBeats (endBeat())) };
     params.endAllowance = te::TimeDuration::fromSeconds (3.0);
     params.useMasterPlugins = true;
     params.canRenderInMono = false;
     params.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+    adjust (params);
 
     file.deleteFile();
     const bool ok = te::Renderer::renderToFile ("Exporting", params).existsAsFile();

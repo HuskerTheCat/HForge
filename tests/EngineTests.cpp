@@ -309,6 +309,26 @@ int main()
     song.exportWav (dir.getChildFile ("quiet.wav"));
     check (peak (dir.getChildFile ("quiet.wav")) < loud * 0.1f, "export follows master volume");
 
+    const auto exported = dir.getChildFile ("exported.mid");
+    song.exportMidi (exported);
+    juce::MidiFile midiFile;
+    juce::FileInputStream midiIn (exported);
+    int midiNotes = 0;
+    if (midiIn.openedOk() && midiFile.readFrom (midiIn))
+        for (int t = 0; t < midiFile.getNumTracks(); ++t)
+            for (auto* event : *midiFile.getTrack (t))
+                midiNotes += event->message.isNoteOn() ? 1 : 0;
+    check (midiNotes > 0, "midi export has the notes");
+
+    const auto stems = dir.getChildFile ("stems");
+    song.exportStems (stems);
+    const auto stemFiles = stems.findChildFiles (juce::File::findFiles, false, "*.wav");
+    float loudestStem = 0;
+    for (const auto& stem : stemFiles)
+        loudestStem = std::max (loudestStem, peak (stem));
+    check (! stemFiles.isEmpty() && stemFiles.size() <= (int) tracks (song).size() && loudestStem > 0.0003f,     // the master is at -40 dB here
+           "stems are a wav per track with sound");
+
     song.saveAs (dir.getChildFile ("My Song.hforge"));
     check (dir.getChildFile ("My Song/My Song.hforge").existsAsFile(), "save makes a project folder");
     check (! song.hasUnsavedChanges(), "saved song is clean");

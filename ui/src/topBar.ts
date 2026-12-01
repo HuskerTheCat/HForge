@@ -68,6 +68,8 @@ export function topBar() {
       ['WAV  (full quality)', () => send('exportWav')],
       ['FLAC  (smaller, same quality)', () => send('exportFlac')],
       ['MP3  (smallest, works everywhere)', () => send('exportMp3')],
+      ['MIDI  (just the notes)', () => send('exportMidi')],
+      ['Stems  (a WAV for every track, in a folder)', () => send('exportStems')],
     ], 'menu more'),
   );
 }

@@ -305,6 +305,15 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return chooseFile ("Export MP3", "*.mp3", true,
                            [this] (juce::File f) { song.exportMp3 (f.withFileExtension ("mp3")); });
 
+    if (command == "exportMidi")
+        return chooseFile ("Export MIDI", "*.mid", true,
+                           [this] (juce::File f) { song.exportMidi (f.withFileExtension ("mid")); });
+
+    // the name picked is a new folder with a WAV per track in it
+    if (command == "exportStems")
+        return chooseFile ("Export stems", "*", true, [this] (juce::File f) { song.exportStems (f); },
+                           song.name() + " stems");
+
     hforge::runCommand (song, command, args);
 }
 
@@ -312,22 +321,27 @@ void MainView::handle (const juce::String& command, const juce::var& args)
 // the render, then dropped.
 void MainView::exportSong (const juce::File& file, const juce::String& name, const juce::String& format)
 {
-    if (format != "wav" && format != "flac" && format != "mp3")
+    const auto stems = format == "stems";
+
+    if (format != "wav" && format != "flac" && format != "mp3" && format != "mid" && ! stems)
         throw std::runtime_error (("Can't export as " + format).toStdString());
 
-    chooseFile ("Export " + format.toUpperCase(), "*." + format, true, [this, file, format] (juce::File f)
+    chooseFile ("Export " + format, stems ? "*" : "*." + format, true, [this, file, format, stems] (juce::File f)
     {
         hforge::Song other (*engine);
         other.open (file);
-        const auto target = f.withFileExtension (format);
 
-        if (format == "wav")
-            other.exportWav (target);
+        if (stems)
+            other.exportStems (f);
+        else if (format == "wav")
+            other.exportWav (f.withFileExtension (format));
         else if (format == "flac")
-            other.exportFlac (target);
+            other.exportFlac (f.withFileExtension (format));
+        else if (format == "mid")
+            other.exportMidi (f.withFileExtension (format));
         else
-            other.exportMp3 (target);
-    }, name + "." + format);
+            other.exportMp3 (f.withFileExtension (format));
+    }, stems ? name + " stems" : name + "." + format);
 }
 
 void MainView::chooseFile (const juce::String& title, const juce::String& pattern, bool saving,
