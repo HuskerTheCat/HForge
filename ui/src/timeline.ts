@@ -315,7 +315,7 @@ function fadeDrag(start: PointerEvent, clip: Clip, which: 'fadeIn' | 'fadeOut') 
   }, dx => send('setClip', { clip: clip.id, [which]: length(dx) }));
 }
 
-
+function clipBox(clip: Clip, track: Track) {
   const { pxPerBeat } = view;
   // too short for the loop button next to the whole name (about 7px a letter): leave the button off (the right-click menu has it)
   const narrow = clip.length * pxPerBeat < clip.name.length * 7 + 44;
@@ -447,6 +447,16 @@ function fadeDrag(start: PointerEvent, clip: Clip, which: 'fadeIn' | 'fadeOut') 
   return node;
 }
 
+// a bar line behind a run of bars of one length, from this signature to the next
+function barGrid(index: number) {
+  const { signatures } = view.song;
+  const from = signatures[index].beat, to = signatures[index + 1]?.beat;
+  const px = view.pxPerBeat;
+  return el('i', { className: 'bar-grid', style: `left:${from * px}px;`
+    + (to === undefined ? 'right:0;' : `width:${(to - from) * px}px;`)
+    + `background-size:${signatures[index].numerator * px}px 100%` });
+}
+
 function lane(track: Track, width: number) {
   // faint lines on every snap step when it's finer than a beat and still far enough apart to see
   const fine = clipStep() * view.pxPerBeat >= 6 ? Math.min(1, clipStep()) : 1;
@@ -461,16 +471,6 @@ function lane(track: Track, width: number) {
   const beatAt = (e: MouseEvent) => (e.clientX - node.getBoundingClientRect().left) / view.pxPerBeat;
 
   node.onpointerdown = e => {
-// a bar line behind a run of bars of one length, from this signature to the next
-function barGrid(index: number) {
-  const { signatures } = view.song;
-  const from = signatures[index].beat, to = signatures[index + 1]?.beat;
-  const px = view.pxPerBeat;
-  return el('i', { className: 'bar-grid', style: `left:${from * px}px;`
-    + (to === undefined ? 'right:0;' : `width:${(to - from) * px}px;`)
-    + `background-size:${signatures[index].numerator * px}px 100%` });
-}
-
     if (e.button !== 0) return;
     if (e.shiftKey) return boxSelect(e);
     seek(snapped(beatAt(e), clipStep()));
@@ -513,10 +513,6 @@ export function zoomTimeline(factor: number) {
 
 export function timeline() {
   const width = beatsShown() * view.pxPerBeat;
-        [clip.audio.followTempo ? 'Stop following the song tempo' : 'Follow the song tempo', () => send('stretchClip', { clip: clip.id, followTempo: !clip.audio!.followTempo })],
-        ['Pitch up a semitone', () => send('stretchClip', { clip: clip.id, pitch: clip.audio!.pitch + 1 })],
-        ['Pitch down a semitone', () => send('stretchClip', { clip: clip.id, pitch: clip.audio!.pitch - 1 })],
-        ...(clip.audio.pitch !== 0 ? [['Reset pitch', () => send('stretchClip', { clip: clip.id, pitch: 0 })] as [string, () => void]] : []),
 
   const node = el('div', { id: 'timeline' },
     el('div', { className: 'line' },
