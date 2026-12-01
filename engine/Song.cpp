@@ -108,6 +108,7 @@ void Song::replaceEdit (std::unique_ptr<te::Edit> next, const juce::File& file)
         current->getTransport().stop (false, true);
 
     meters.forget();
+    copied.clear();
     current = std::move (next);
     songFile = file;
     current->editFileRetriever = [this] { return songFile; };     // so audio paths stay relative to the song
@@ -208,12 +209,12 @@ te::AudioTrack& Song::addAudioTrack()
     return *track;
 }
 
-void Song::importAudio (te::AudioTrack& track, const juce::File& source, double startBeat)
+void Song::importAudio (te::AudioTrack* track, const juce::File& source, double startBeat)
 {
     if (songFile == juce::File())
         fail ("Save the song first, then import audio");
 
-    if (instrumentPlugin (track) != nullptr)
+    if (track != nullptr && instrumentPlugin (*track) != nullptr)
         fail ("That track plays notes. Pick an audio track");
 
     std::unique_ptr<juce::AudioFormatReader> reader (
@@ -237,8 +238,11 @@ void Song::importAudio (te::AudioTrack& track, const juce::File& source, double 
     const auto start = current->tempoSequence.toTime (te::BeatPosition::fromBeats (startBeat));
     const auto length = te::TimeDuration::fromSeconds ((double) reader->lengthInSamples / reader->sampleRate);
 
-    if (te::insertWaveClip (track, copy.getFileNameWithoutExtension(), copy, { .time = { start, length } },
-                            te::DeleteExistingClips::no) == nullptr)
+    if (track == nullptr)
+        track = &addAudioTrack();
+
+    if (te::insertWaveClip (*track, copy.getFileNameWithoutExtension(), copy, { .time = { start, length } },
+                            te::DeleteExistingClips::yes) == nullptr)     // it covers whatever was there
         fail ("Couldn't add the clip");
 }
 

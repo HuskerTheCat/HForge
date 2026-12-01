@@ -31,6 +31,10 @@ namespace hforge
         bool hasUnsavedChanges() const          { return unsaved; }
         void markChanged()                      { unsaved = true; }
 
+        // clips copied with Ctrl+C or Ctrl+X, so they can be pasted even after the originals are gone.
+        // Emptied when another song opens, since a copied audio clip points into its own song's folder.
+        std::vector<juce::ValueTree>& clipboard() { return copied; }
+
         void createNew();
         void open (const juce::File&);
         void save();                            // throws if it has no file yet
@@ -46,9 +50,9 @@ namespace hforge
         te::AudioTrack& addTrack (const juce::String& instrument);
         te::AudioTrack& addAudioTrack();        // no instrument, it plays sound files
 
-        // Copies the file into the song's audio folder and puts it on the track.
-        // The song has to be saved first so there's a folder to copy into.
-        void importAudio (te::AudioTrack&, const juce::File&, double startBeat);
+        // Copies the file into the song's audio folder and puts it on the track, or on a new audio track
+        // when the track is null. The song has to be saved first so there's a folder to copy into.
+        void importAudio (te::AudioTrack*, const juce::File&, double startBeat);
 
         // plays notes in time without the song running, so you can hear what you're clicking
         void preview (te::AudioTrack&, const std::vector<PreviewNote>&);
@@ -65,6 +69,7 @@ namespace hforge
         std::unique_ptr<te::Edit> current;
         Levels meters;                          // after the edit, so it stops listening first
         juce::File songFile;
+        std::vector<juce::ValueTree> copied;
         te::AudioTrack::Ptr previewTrack;
         std::vector<PreviewEvent> upcoming;     // in the order they're due
         juce::Array<int> sounding;

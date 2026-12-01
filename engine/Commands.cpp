@@ -117,6 +117,30 @@ namespace
 
     constexpr double shortest = 1.0 / 16.0;     // beats
 
+    // A clip put down over others wins: the parts of them it covers get cut away, so nothing hides underneath.
+    void makeRoom (te::Clip& clip)
+    {
+        const auto range = clip.getEditTimeRange();
+        std::vector<te::Clip::Ptr> others;      // look them up first, cutting changes the list
+
+        for (auto other : dynamic_cast<te::ClipTrack&> (*clip.getTrack()).getClips())
+            if (other != &clip && other->getEditTimeRange().overlaps (range))
+                others.push_back (other);
+
+        for (auto& other : others)
+            te::deleteRegion (*other, range);
+    }
+
+    // Several clips put down at once. They're all placed before any cutting, so one landing
+    // where another used to be doesn't cut that one before it moves. One cut away by an
+    // earlier one in the list (they overlapped to begin with) is skipped.
+    void makeRoom (const std::vector<te::Clip::Ptr>& clips)
+    {
+        for (auto& clip : clips)
+            if (clip->getTrack() != nullptr)
+                makeRoom (*clip);
+    }
+
     // ---- tracks ----
     void addTrack (Song& song, const juce::var& a)
     {
@@ -128,12 +152,12 @@ namespace
         song.addAudioTrack();
     }
 
+    // goes on the picked track if it's an audio track, otherwise on a new one
     void importAudio (Song& song, const juce::var& a)
     {
-        if (need (a, "track").toString().isEmpty())
-            fail ("Click an audio track first, then import");
-
-        song.importAudio (findTrack (song, a), juce::File (need (a, "file").toString()), atLeast (a, "start", 0));
+        auto picked = need (a, "track").toString().isEmpty() ? nullptr : &findTrack (song, a);
+        song.importAudio (picked != nullptr && ! playsNotes (*picked) ? picked : nullptr,
+                          juce::File (need (a, "file").toString()), atLeast (a, "start", 0));
     }
 
     void removeTrack (Song& song, const juce::var& a)
@@ -233,8 +257,12 @@ namespace
 
         const auto range = timeRange (song.edit(), atLeast (a, "start", 0), atLeast (a, "length", shortest));
 
-        if (track.insertMIDIClip (track.getName(), range, nullptr) == nullptr)
+        auto clip = track.insertMIDIClip (track.getName(), range, nullptr);
+
+        if (clip == nullptr)
             fail ("Couldn't add a clip");
+
+        makeRoom (*clip);
     }
 
     void checkFits (te::Clip& clip, te::AudioTrack& track)
@@ -243,7 +271,7 @@ namespace
             fail ("Notes and audio can't share a track");
     }
 
-    void moveClip (Song& song, const juce::var& a)
+    te::Clip& moveOnly (Song& song, const juce::var& a)
     {
         auto& clip = findClip (song, a);
         const auto start = atLeast (a, "start", 0);
@@ -255,6 +283,12 @@ namespace
             fail ("Couldn't move the clip there");
 
         clip.setStart (timeAt (song.edit(), start), false, true);
+        return clip;
+    }
+
+    void moveClip (Song& song, const juce::var& a)
+    {
+        makeRoom (moveOnly (song, a));
     }
 
     // ---- stretching clips ----
@@ -315,14 +349,16 @@ namespace
         }
 
         clip.setEnd (end, true);
+        makeRoom (clip);
     }
 
-    void copyClipTo (Song& song, te::Clip& clip, te::AudioTrack& track, te::TimePosition start)
+    // a new clip made from a saved clip's state
+    te::Clip& insertCopy (Song& song, const juce::ValueTree& source, te::AudioTrack& track, te::TimePosition start)
     {
-        if ((dynamic_cast<te::MidiClip*> (&clip) != nullptr) != playsNotes (track))
+        if (source.hasType (te::IDs::MIDICLIP) != playsNotes (track))
             fail ("Notes and audio can't share a track");
 
-        auto state = clip.state.createCopy();
+        auto state = source.createCopy();
         song.edit().createNewItemID().writeID (state, nullptr);
 
         auto copy = track.insertClipWithState (state);
@@ -331,17 +367,63 @@ namespace
             fail ("Couldn't copy the clip");
 
         copy->setStart (start, false, true);
+        return *copy;
     }
 
     void duplicateClip (Song& song, const juce::var& a)
     {
         auto& clip = findClip (song, a);
-        copyClipTo (song, clip, *dynamic_cast<te::AudioTrack*> (clip.getTrack()), clip.getPosition().getEnd());
+        makeRoom (insertCopy (song, clip.state, *dynamic_cast<te::AudioTrack*> (clip.getTrack()), clip.getPosition().getEnd()));
+    }
+
+    te::Clip& pasteOnly (Song& song, const juce::var& a)
+    {
+        return insertCopy (song, findClip (song, a).state, findTrack (song, a), timeAt (song.edit(), atLeast (a, "start", 0)));
     }
 
     void pasteClip (Song& song, const juce::var& a)
     {
-        copyClipTo (song, findClip (song, a), findTrack (song, a), timeAt (song.edit(), atLeast (a, "start", 0)));
+        makeRoom (pasteOnly (song, a));
+    }
+
+    // Ctrl+C: keeps copies of the clips, in the order given, so pasting works even after they're deleted
+    void copyClips (Song& song, const juce::var& a)
+    {
+        std::vector<juce::ValueTree> states;
+
+        for (auto& item : list (a, "clips"))
+            states.push_back (findClip (song, item).state.createCopy());
+
+        song.clipboard() = std::move (states);
+    }
+
+    // Ctrl+V: "clips" has a track and start for each copied clip, in the order they were copied
+    void pasteCopied (Song& song, const juce::var& a)
+    {
+        const auto& places = list (a, "clips");
+        auto& copied = song.clipboard();
+
+        if (places.size() != (int) copied.size())
+            fail ("Copy some clips first");
+
+        std::vector<std::pair<te::AudioTrack*, te::TimePosition>> targets;     // all checked before any is added
+
+        for (int i = 0; i < places.size(); ++i)
+        {
+            auto& track = findTrack (song, places[i]);
+
+            if (copied[(size_t) i].hasType (te::IDs::MIDICLIP) != playsNotes (track))
+                fail ("Notes and audio can't share a track");
+
+            targets.push_back ({ &track, timeAt (song.edit(), atLeast (places[i], "start", 0)) });
+        }
+
+        std::vector<te::Clip::Ptr> added;
+
+        for (size_t i = 0; i < targets.size(); ++i)
+            added.push_back (&insertCopy (song, copied[i], *targets[i].first, targets[i].second));
+
+        makeRoom (added);
     }
 
     void splitClip (Song& song, const juce::var& a)
@@ -370,8 +452,12 @@ namespace
         for (auto& item : list (a, "clips"))
             checkFits (findClip (song, item), findTrack (song, item));
 
+        std::vector<te::Clip::Ptr> moved;
+
         for (auto& item : list (a, "clips"))
-            moveClip (song, item);
+            moved.push_back (&moveOnly (song, item));
+
+        makeRoom (moved);
     }
 
     void pasteClips (Song& song, const juce::var& a)
@@ -379,8 +465,12 @@ namespace
         for (auto& item : list (a, "clips"))
             checkFits (findClip (song, item), findTrack (song, item));
 
+        std::vector<te::Clip::Ptr> added;
+
         for (auto& item : list (a, "clips"))
-            pasteClip (song, item);
+            added.push_back (&pasteOnly (song, item));
+
+        makeRoom (added);
     }
 
     void removeClips (Song& song, const juce::var& a)
@@ -435,6 +525,7 @@ namespace
         }
 
         clip.setPosition ({ { start, position.getEnd() }, offset });
+        makeRoom (clip);
     }
 
     void setClip (Song& song, const juce::var& a)
@@ -694,6 +785,7 @@ namespace
         { "duplicateClip", { duplicateClip } }, { "pasteClip", { pasteClip } },   { "splitClip", { splitClip } },
         { "removeClip", { removeClip } },   { "moveClips", { moveClips } },       { "pasteClips", { pasteClips } },
         { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },
+        { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
         { "addNotes", { addNotes } },       { "setNotes", { setNotes } },
         { "removeNotes", { removeNotes } }, { "quantize", { quantize } },         { "humanize", { humanize } },
         { "strum", { strum } },             { "glue", { glue } },                 { "snapToKey", { snapToKey } },

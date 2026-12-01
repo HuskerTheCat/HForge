@@ -206,6 +206,31 @@ int main()
     run (song, "undo");
     check (clips (song, 0).size() == 3, "one undo brings them all back");
 
+    // a clip put down over others cuts them, so nothing hides underneath
+    run (song, "pasteClip", "{\"clip\":" + clip + ",\"track\":" + track + ",\"start\":4}");
+    check (clips (song, 0).size() == 4 && near (clips (song, 0)[0]["length"], 4) && near (clips (song, 0)[1]["start"], 4)
+             && near (clips (song, 0)[2]["start"], 12) && near (clips (song, 0)[2]["length"], 4),
+           "pasting over clips cuts them back");
+    run (song, "undo");
+    check (clips (song, 0).size() == 3 && near (clips (song, 0)[0]["length"], 8) && near (clips (song, 0)[1]["start"], 8),
+           "one undo puts the cut clips back");
+    run (song, "moveClip", "{\"clip\":" + second + ",\"track\":" + track + ",\"start\":20}");
+    check (clips (song, 0).size() == 4 && near (clips (song, 0)[1]["start"], 16) && near (clips (song, 0)[1]["length"], 4)
+             && near (clips (song, 0)[3]["start"], 28), "moving onto a clip splits it around the moved one");
+    run (song, "undo");
+
+    // cut and paste: the copy is kept, so it pastes after the clips are deleted
+    run (song, "copyClips", "{\"clips\":[{\"clip\":" + second + "},{\"clip\":" + third + "}]}");
+    run (song, "removeClips", "{\"clips\":[{\"clip\":" + second + "},{\"clip\":" + third + "}]}");
+    run (song, "pasteCopied", "{\"clips\":[{\"track\":" + track + ",\"start\":40},{\"track\":" + track + ",\"start\":48}]}");
+    check (clips (song, 0).size() == 3 && near (clips (song, 0)[1]["start"], 40) && near (clips (song, 0)[2]["start"], 48)
+             && clips (song, 0)[2]["notes"].size() > 0, "paste works after the copied clips are deleted");
+    check (throws ([&] { run (song, "pasteCopied", "{\"clips\":[{\"track\":" + track + ",\"start\":60}]}"); }),
+           "pasting a different number of clips than were copied errors");
+    run (song, "undo");
+    run (song, "undo");
+    check (clips (song, 0).size() == 3 && near (clips (song, 0)[1]["start"], 8), "undo takes the cut and paste back");
+
     run (song, "setTrack", "{\"track\":" + track + ",\"volume\":-6,\"mute\":true,\"name\":\"Pads\"}");
     check (tracks (song)[0]["name"] == "Pads" && (bool) tracks (song)[0]["mute"]
              && near (tracks (song)[0]["volume"], -6), "track settings");
@@ -678,9 +703,12 @@ int main()
            "the left edge of an audio clip goes back out");
 
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
-    check (throws ([&] { run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
-                                                   + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}"); }),
-           "importing onto a note track errors");
+    run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
+                              + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}");
+    check (tracks (song).size() == 3 && (bool) tracks (song)[2]["audio"] && clips (song, 2).size() == 1,
+           "importing onto a note track makes a new audio track");
+    run (song, "undo");
+    check (tracks (song).size() == 2, "one undo takes the new audio track back");
     check (throws ([&] { run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":0,\"length\":4}"); }),
            "note clip on an audio track errors");
     check (throws ([&] { run (song, "moveClip", "{\"clip\":" + audioClip + ",\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0}"); }),
