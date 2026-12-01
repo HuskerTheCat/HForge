@@ -83,7 +83,14 @@ listen('transport', t => {
 
 listen('songs', songs => { view.songs = songs; draw(); });
 
-listen('error', message => { banner.textContent = `${message}  (click to close)`; banner.hidden = false; });
+// errors go away by themselves after a while, or right away when clicked
+let bannerTimer = 0;
+listen('error', message => {
+  banner.textContent = `${message}  (click to close)`;
+  banner.hidden = false;
+  clearTimeout(bannerTimer);
+  bannerTimer = window.setTimeout(() => { banner.hidden = true; }, 8000);
+});
 
 window.addEventListener('keydown', e => { if (!view.home) onKey(e); });   // no editing keys on the song picker
 

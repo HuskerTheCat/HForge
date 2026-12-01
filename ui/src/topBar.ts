@@ -2,7 +2,25 @@ import { send } from './bridge';
 import { button, el, iconButton } from './dom';
 import { icon, logo } from './icons';
 import { clipActions } from './actions';
-import { view } from './view';
+import { redraw, view } from './view';
+
+const SHORTCUTS: [string, string][] = [
+  ['Space', 'Play or stop'], ['Home', 'Back to the start'], ['← →', 'Back or forward a bar'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo (Ctrl+Shift+Z redoes too)'], ['Ctrl+S', 'Save'],
+  ['Ctrl+X / C / V', 'Cut, copy, paste clips (or notes in the piano roll)'], ['Ctrl+D', 'Duplicate'],
+  ['Ctrl+A', 'Select all clips (or notes)'], ['Shift+click, Shift+drag', 'Add to the selection, box select'],
+  ['S', 'Split the clip at the play line'], ['Del', 'Delete'], ['Esc', 'Deselect'],
+  ['↑ ↓ (Shift for octaves)', 'Move picked notes up or down'], ['Q W E R A S D F', 'Play chords (Chords tab open)'],
+  ['Ctrl+wheel', 'Zoom'],
+];
+
+// a list of every key, click anywhere to close it
+function showShortcuts() {
+  const box = el('div', { className: 'shortcuts' }, el('h3', { textContent: 'Keyboard shortcuts' }),
+    ...SHORTCUTS.flatMap(([keys, what]) => [el('kbd', { textContent: keys }), el('span', { textContent: what })]));
+  const cover = el('div', { className: 'cover', onclick: () => cover.remove() }, box);
+  document.body.append(cover);
+}
 
 function menu(trigger: string | HTMLElement, items: [string, () => void][], className = 'menu') {
   const list = el('div', { className: 'menu-items' },
@@ -27,9 +45,16 @@ export function topBar() {
       ['Export MP3…', () => send('exportMp3')],
     ]),
     menu('Edit', [
+      ['Undo  (Ctrl+Z)', () => send('undo')],
+      ['Redo  (Ctrl+Y)', () => send('redo')],
+      ['Cut clips  (Ctrl+X)', clipActions.cut],
+      ['Copy clips  (Ctrl+C)', clipActions.copy],
+      ['Paste clips  (Ctrl+V)', clipActions.paste],
+      ['Duplicate clips  (Ctrl+D)', clipActions.duplicate],
       ['Split clip at playhead  (S)', clipActions.split],
-      ['Duplicate clip  (Ctrl+D)', clipActions.duplicate],
+      ['Select all clips  (Ctrl+A)', () => { clipActions.selectAll(); redraw(); }],
       ['Delete  (Del)', clipActions.remove],
+      ['Keyboard shortcuts', showShortcuts],
     ]),
     menu('Settings', [
       ['Audio…', () => send('audioSettings')],

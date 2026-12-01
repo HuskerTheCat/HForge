@@ -1,9 +1,10 @@
 import { send } from './bridge';
-import { button, el, iconButton, slider } from './dom';
+import { button, el, iconButton } from './dom';
 import { icon } from './icons';
 import { keyPicker } from './keys';
 import { meter } from './meters';
 import { seek } from './playhead';
+import { volumeSlider } from './trackHeader';
 import { view } from './view';
 
 function number(value: number, min: number, max: number, commit: (v: number) => void) {
@@ -20,7 +21,7 @@ export function transportBar() {
 
   return el('footer', {},
     el('label', { className: 'master' }, 'Master',
-      slider(-60, 6, 0.5, song.masterVolume, 'Master volume', masterVolume => set({ masterVolume })),
+      volumeSlider(song.masterVolume, masterVolume => set({ masterVolume }), 'Master volume'),
       meter('master')),
     el('div', { className: 'transport' },
       el('span', { id: 'clock', textContent: '00:00.0' }),

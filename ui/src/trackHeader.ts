@@ -43,6 +43,19 @@ function moreMenu(track: Track) {
       item('Delete track', () => send('removeTrack', { track: track.id }))));
 }
 
+const panText = (pan: number) =>
+  Math.abs(pan) < 0.005 ? 'centre' : `${Math.round(Math.abs(pan) * 100)}% ${pan < 0 ? 'left' : 'right'}`;
+
+// shows its level in dB while you hover or drag, double-click puts it back to 0 dB
+export function volumeSlider(value: number, commit: (v: number) => void, name = 'Volume') {
+  const input = slider(-60, 6, 0.5, value, '', commit);
+  const label = () => { input.title = `${name}: ${Number(input.value).toFixed(1)} dB (double-click for 0 dB)`; };
+  label();
+  input.addEventListener('input', label);
+  input.ondblclick = () => commit(0);
+  return input;
+}
+
 export function trackHeader(track: Track) {
   const set = (change: object) => send('setTrack', { track: track.id, ...change });
   const sound = view.song.instruments.find(i => i.id === track.instrument);
@@ -74,8 +87,8 @@ export function trackHeader(track: Track) {
         toggle('mute', 'Mute', track.mute, () => set({ mute: !track.mute })),
         toggle('solo', 'Solo', track.solo, () => set({ solo: !track.solo })),
         toggle('line', 'Automation', view.lanesOpen.has(track.id), lanes),
-        slider(-60, 6, 0.5, track.volume, 'Volume', volume => set({ volume })),
-        knob(-1, 1, track.pan, 'Pan (double-click to centre)', pan => set({ pan })))),
+        volumeSlider(track.volume, volume => set({ volume })),
+        knob(-1, 1, track.pan, `Pan: ${panText(track.pan)} (double-click to centre)`, pan => set({ pan })))),
   );
   return header;
 }
