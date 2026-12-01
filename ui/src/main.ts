@@ -95,7 +95,12 @@ listen('transport', t => {
   drawRecording(t.micLevel);
 });
 
-listen('songs', songs => { view.songs = songs; draw(); });
+listen('songs', ({ folders, songs }) => {
+  view.songFolders = folders;
+  view.songs = songs;
+  if (!folders.includes(view.songFolder)) view.songFolder = '';     // the open folder was deleted
+  draw();
+});
 
 // errors go away by themselves after a while, or right away when clicked
 let bannerTimer = 0;

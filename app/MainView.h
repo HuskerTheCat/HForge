@@ -4,6 +4,8 @@
 #include "Song.h"
 
 // The window contents: a web view showing the screen, wired to the song.
+class SongFolders;
+
 class MainView : public juce::Component,
                  private juce::Timer
 {
@@ -23,7 +25,8 @@ private:
     void report (const std::function<void()>& action);   // runs it, shows any error
     void attempt (const std::function<void()>&);    // shows any error on screen
     void sendState();
-    void sendSongs();       // every song in the songs folder, newest first
+    void sendSongs();       // every song in the songs folder, newest first, and the home screen folders
+    void changeSongFolders (const std::function<void (SongFolders&)>&);     // then sends the list again
     void showAudioSettings();
     void useDefaultAudio();
     void timerCallback() override;

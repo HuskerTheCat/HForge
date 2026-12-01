@@ -10,6 +10,9 @@ export const view = {
   take: [] as { beat: number; level: number }[],      // how loud the microphone was along the take, in dB
   home: true,                 // showing the song picker instead of the editor
   songs: [] as SavedSong[],   // what the song picker lists
+  songFolders: [] as string[],// the picker's folders
+  songFolder: '',             // the picker folder that's open, '' shows them all
+  renaming: '',               // the picker folder being renamed
   pxPerBeat: 16,
   snap: true,
   clipGrid: 1,                // timeline snap step in beats, 0 means one bar

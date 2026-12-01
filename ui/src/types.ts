@@ -61,4 +61,5 @@ export interface TransportState {
 }
 
 // a .hforge file in Music\HForge, changed is in milliseconds since 1970
-export interface SavedSong { name: string; path: string; changed: number }
+// folder is the home screen folder it's filed in, empty when it isn't in one
+export interface SavedSong { name: string; path: string; changed: number; folder: string }

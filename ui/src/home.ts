@@ -1,6 +1,6 @@
 // The start screen: make a new song or pick one from Music\HForge.
 import { send } from './bridge';
-import { button, el } from './dom';
+import { button, contextMenu, el, iconButton } from './dom';
 import { icon, logo } from './icons';
 import type { SavedSong } from './types';
 import { redraw, view } from './view';
@@ -29,22 +29,107 @@ function unsavedSong() {
       el('small', { textContent: 'Has changes that aren’t saved yet' })));
 }
 
+const moveSong = (path: string, folder: string) => send('moveSong', { path, folder });
+
+// drop a dragged song on the element to put it in that folder ('' takes it out of its folder)
+function dropSongsOn(node: HTMLElement, folder: string) {
+  node.ondragover = e => { e.preventDefault(); node.classList.add('over'); };
+  node.ondragleave = () => node.classList.remove('over');
+  node.ondrop = e => {
+    e.preventDefault();
+    node.classList.remove('over');
+    moveSong(e.dataTransfer!.getData('text/plain'), folder);
+  };
+}
+
+function songRow(song: SavedSong) {
+  const places: [string, () => void][] = view.songFolders
+    .filter(f => f !== song.folder)
+    .map(f => [`Move to ${f}`, () => moveSong(song.path, f)]);
+  if (song.folder) places.push(['Take out of folder', () => moveSong(song.path, '')]);
+
+  const row = el('div', { className: 'song-row', draggable: true }, songButton(song, 'song-open'),
+    ...(places.length ? [iconButton(icon('more'), 'Move this song', e => contextMenu(e, places))] : []));
+  row.ondragstart = e => e.dataTransfer!.setData('text/plain', song.path);
+  return row;
+}
+
+// the folder's name as a box, Enter keeps the new name and Esc leaves it
+function renameBox(name: string) {
+  const input = el('input', { className: 'folder-name', value: name, title: 'Folder name' });
+  input.onkeydown = e => {
+    if (e.key === 'Enter') input.blur();
+    if (e.key === 'Escape') { view.renaming = ''; redraw(); }
+  };
+  input.onblur = () => {
+    if (view.renaming !== name) return;     // Esc already closed it
+    view.renaming = '';
+    const to = input.value.trim();
+    if (to && to !== name) send('renameSongFolder', { from: name, to });
+    redraw();
+  };
+  setTimeout(() => { input.focus(); input.select(); });
+  return el('div', { className: 'song-open' }, icon('folder'), input);
+}
+
+function folderRow(name: string) {
+  const count = view.songs.filter(s => s.folder === name).length;
+  const open = el('button', { className: 'song-open', onclick: () => { view.songFolder = name; redraw(); } },
+    icon('folder'),
+    el('span', {}, el('strong', { textContent: name }), el('small', { textContent: `${count} ${count === 1 ? 'song' : 'songs'}` })));
+  const menu: [string, () => void][] = [
+    ['Rename', () => { view.renaming = name; redraw(); }],
+    ['Delete folder, keep its songs', () => send('removeSongFolder', { name })],
+  ];
+  const row = el('div', { className: 'song-row' }, view.renaming === name ? renameBox(name) : open,
+    iconButton(icon('more'), 'Folder menu', e => contextMenu(e, menu)));
+  dropSongsOn(row, name);
+  return row;
+}
+
+function addFolder() {
+  let name = 'New folder';
+  for (let n = 2; view.songFolders.includes(name); n++) name = `New folder ${n}`;
+  view.renaming = name;
+  send('addSongFolder', { name });
+}
+
+function backButton() {
+  const back = button('< All songs', () => { view.songFolder = ''; redraw(); });
+  dropSongsOn(back, '');
+  return back;
+}
+
 export function home() {
-  const { songs } = view;
-  const list = songs.length
-    ? [
-        el('h2', { textContent: 'Recent' }),
-        el('div', { className: 'recent' }, ...songs.slice(0, 3).map(s => songButton(s, 'song-card'))),
-        el('h2', { textContent: 'All songs' }),
-        el('div', { className: 'song-list' }, ...songs.map(s => songButton(s, 'song-row'))),
-      ]
-    : [el('p', { className: 'empty', textContent: 'No songs yet. Make a new one and save it, it shows up here.' })];
+  const { songs, songFolders, songFolder } = view;
+  const inFolder = songs.filter(s => s.folder === songFolder);
+  const list = songFolder
+    ? [inFolder.length
+        ? el('div', { className: 'song-list' }, ...inFolder.map(songRow))
+        : el('p', { className: 'empty', textContent: 'Nothing in here yet. Drag a song onto the folder, or use its ... menu.' })]
+    : [
+        ...(songs.length ? [
+          el('h2', { textContent: 'Recent' }),
+          el('div', { className: 'recent' }, ...songs.slice(0, 3).map(s => songButton(s, 'song-card'))),
+        ] : []),
+        ...(songFolders.length ? [
+          el('h2', { textContent: 'Folders' }),
+          el('div', { className: 'song-list' }, ...songFolders.map(folderRow)),
+        ] : []),
+        ...(inFolder.length ? [
+          el('h2', { textContent: 'Songs' }),
+          el('div', { className: 'song-list' }, ...inFolder.map(songRow)),
+        ] : []),
+        ...(songs.length ? [] : [el('p', { className: 'empty', textContent: 'No songs yet. Make a new one and save it, it shows up here.' })]),
+      ];
 
   return el('main', { id: 'home' },
     el('div', { className: 'home-top' },
       logo(),
-      el('h1', { textContent: 'Songs' }),
+      ...(songFolder ? [backButton()] : []),
+      el('h1', { textContent: songFolder || 'Songs' }),
       button('Open other file…', () => leave('open')),
+      ...(songFolder ? [] : [button('+ Add folder', addFolder)]),
       button('+ New song', () => leave('newSong'), { className: 'accent' })),
     ...(view.song?.unsaved ? [unsavedSong()] : []),     // no song yet while the first state is on its way
     ...list);

@@ -3,6 +3,7 @@
 #include "Instruments.h"
 #include "Plugins.h"
 #include "Samples.h"
+#include "SongFolders.h"
 #include "SongState.h"
 #include <BinaryData.h>
 
@@ -133,6 +134,8 @@ void MainView::sendSongs()
         return a.getLastModificationTime() > b.getLastModificationTime();
     });
 
+    const SongFolders folders (songsFolder());
+
     juce::Array<juce::var> songs;
     for (const auto& file : files)
     {
@@ -140,10 +143,25 @@ void MainView::sendSongs()
         entry->setProperty ("name", file.getFileNameWithoutExtension());
         entry->setProperty ("path", file.getFullPathName());
         entry->setProperty ("changed", file.getLastModificationTime().toMilliseconds());
+        entry->setProperty ("folder", folders.folderOf (file));
         songs.add (juce::var (entry));
     }
 
-    browser.emitEventIfBrowserIsVisible ("songs", songs);
+    juce::Array<juce::var> names;
+    for (const auto& name : folders.names())
+        names.add (name);
+
+    auto reply = new juce::DynamicObject();
+    reply->setProperty ("folders", names);
+    reply->setProperty ("songs", songs);
+    browser.emitEventIfBrowserIsVisible ("songs", juce::var (reply));
+}
+
+void MainView::changeSongFolders (const std::function<void (SongFolders&)>& change)
+{
+    SongFolders folders (songsFolder());
+    change (folders);
+    sendSongs();
 }
 
 void MainView::timerCallback()
@@ -182,6 +200,14 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "newSong")        return ifSafeToDiscard ([this] { song.createNew(); });
     if (command == "save")           return save ([] {});
     if (command == "listSongs")      return sendSongs();
+    if (command == "addSongFolder")
+        return changeSongFolders ([&] (SongFolders& f) { f.add (args["name"].toString()); });
+    if (command == "renameSongFolder")
+        return changeSongFolders ([&] (SongFolders& f) { f.rename (args["from"].toString(), args["to"].toString()); });
+    if (command == "removeSongFolder")
+        return changeSongFolders ([&] (SongFolders& f) { f.remove (args["name"].toString()); });
+    if (command == "moveSong")
+        return changeSongFolders ([&] (SongFolders& f) { f.move (juce::File (args["path"].toString()), args["folder"].toString()); });
     if (command == "openSong")
         return ifSafeToDiscard ([this, path = args["path"].toString()] { song.open (juce::File (path)); });
     if (command == "audioSettings")  return showAudioSettings();
