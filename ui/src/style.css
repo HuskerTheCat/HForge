@@ -63,14 +63,17 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
   font-size: 12px; font-weight: 600; white-space: nowrap; cursor: grab; }
 .marker:hover { background: color-mix(in srgb, var(--accent) 30%, var(--raised)); }
 .marker span { flex: 1; }
-.marker button { padding: 0 6px; height: 100%; border: 0; background: none; color: var(--dim); font-size: 14px; line-height: 1; }
+.marker button { display: flex; align-items: center; justify-content: center; width: 24px; height: 100%; padding: 0;
+  border: 0; background: none; color: var(--dim); }
 .marker button:hover { color: #fff; }
 .marker .clip-name { width: 100px; }
 .loop-strip { position: absolute; left: 0; right: 0; top: 0; height: 24px; background: #ffffff06; cursor: crosshair; }
 .loop-region { display: none; position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: var(--accent); pointer-events: none; }
 .loop-region.on { display: block; }
-.loop-region button { position: absolute; right: 0; top: 0; bottom: 0; padding: 0 8px; border: 0; border-radius: 0 5px 5px 0;
-  background: none; color: #17130f; font-size: 17px; font-weight: 700; line-height: 1; pointer-events: auto; cursor: pointer; }
+.loop-region button { position: absolute; right: 0; top: 0; bottom: 0; width: 26px; padding: 0; border: 0; border-radius: 0 5px 5px 0;
+  display: flex; align-items: center; justify-content: center; background: none; color: #17130f; pointer-events: auto; cursor: pointer; }
+.loop-region button .icon, .loop-region button svg, .marker button .icon, .marker button svg { display: block; width: 14px; height: 14px; }
+.loop-region button svg { stroke-width: 2.6; }
 .loop-region button:hover { background: #0003; }
 .bars { position: absolute; left: 0; right: 0; top: 52px; bottom: 0; cursor: pointer; overflow: hidden; }
 .bars span { position: absolute; top: 6px; bottom: 0; padding-left: 5px; border-left: 1px solid var(--line); color: var(--dim); font-size: 11px; font-weight: 600; pointer-events: none; }

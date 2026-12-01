@@ -29,7 +29,7 @@ function loopStrip() {
   const { song, pxPerBeat } = view;
   const bar = song.beatsPerBar;
   const removeLoop = () => send('setSong', { loopOn: false });
-  const remove = el('button', { textContent: '×', title: 'Remove the loop', onclick: removeLoop });
+  const remove = el('button', { title: 'Remove the loop', onclick: removeLoop }, icon('close'));
   remove.onpointerdown = e => e.stopPropagation();
   // only shown while looping, so turning the loop off is how it goes away
   const region = el('div', {
@@ -72,8 +72,8 @@ function markerStrip() {
 
   song.markers.forEach((m, index) => {
     const label = el('span', { textContent: m.name });
-    const remove = el('button', { textContent: '×', title: 'Remove marker',
-      onclick: () => send('removeMarker', { marker: index }) });
+    const remove = el('button', { title: 'Remove marker',
+      onclick: () => send('removeMarker', { marker: index }) }, icon('close'));
     remove.onpointerdown = e => e.stopPropagation();
     const flag = el('div', { className: 'marker', style: `left:${m.beat * pxPerBeat}px`,
       title: 'Click to jump here, drag to move, double-click to rename' }, label, remove);
