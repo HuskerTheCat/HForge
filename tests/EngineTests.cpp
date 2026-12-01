@@ -1,6 +1,8 @@
 #include "Commands.h"
 #include "Automation.h"
+#include "HumNotes.h"
 #include "Instruments.h"
+#include "PitchDetector.h"
 #include "Plugins.h"
 #include "Samples.h"
 #include "SongState.h"
@@ -97,6 +99,45 @@ int main()
     dir.createDirectory();
 
     check (instrumentProblems().isEmpty() && instruments().size() > 200, "instruments load");
+    {
+        // a 220 Hz tone with a bit of 2nd harmonic, like a voice
+        std::vector<float> tone (2048), hiss (2048);
+        juce::Random random (1);
+        for (int i = 0; i < 2048; ++i)
+        {
+            const double t = i / 44100.0;
+            tone[i] = (float) (0.3 * std::sin (juce::MathConstants<double>::twoPi * 220.0 * t)
+                               + 0.1 * std::sin (juce::MathConstants<double>::twoPi * 440.0 * t));
+            hiss[i] = random.nextFloat() * 0.6f - 0.3f;
+        }
+
+        const auto pitch = detectPitch (tone.data(), 2048, 44100.0);
+        check (pitch && std::abs (*pitch - 220.0f) < 1.0f, "pitch detector finds 220 Hz");
+        check (pitch && nearestNote (midiOf (*pitch)).midi == 57 && noteName (57) == "A3", "220 Hz is A3");
+        check (! detectPitch (hiss.data(), 2048, 44100.0), "pitch detector ignores noise");
+        check (! detectPitch (std::vector<float> (2048).data(), 2048, 44100.0), "pitch detector ignores silence");
+
+        // humming: C for two beats with a wobble, a gap, then D for one beat, a reading every tenth of a beat
+        HumNotes humming;
+        double beat = 0;
+        for (int i = 0; i < 20; ++i, beat += 0.1)
+            humming.add (beat, 60.0 + (i % 2 ? 0.3 : -0.3));
+        for (int i = 0; i < 5; ++i, beat += 0.1)
+            humming.add (beat, std::nullopt);
+        for (int i = 0; i < 10; ++i, beat += 0.1)
+            humming.add (beat, 62.0);
+        for (int i = 0; i < 2; ++i, beat += 0.1)       // a squeak is not a note
+            humming.add (beat, 70.0);
+        const auto heard = humming.take();
+        check (heard.size() == 2 && std::abs (heard[0].pitch - 60.0) < 0.1 && std::abs (heard[0].start) < 0.01
+                 && std::abs (heard[0].length - 2.0) < 0.15 && std::abs (heard[1].pitch - 62.0) < 0.1
+                 && std::abs (heard[1].start - 2.5) < 0.01,
+               "humming becomes notes");
+        check (nearestKeyNote (61.4, 0, false) == 62 && nearestKeyNote (64.2, 0, false) == 64
+                 && nearestKeyNote (63.1, 0, true) == 63 && nearestKeyNote (60.9, 0, false) == 60,
+               "hummed pitch snaps to the key");
+    }
+
     const juce::String font = "GeneralUser-GS.sf2:";
     const auto organ = font + "0:19";
 
@@ -554,6 +595,29 @@ int main()
     check (names() == "Reverb,Delay", "undo the first move");
     check (throws ([&] { run (song, "moveEffect", "{\"effect\":" + fx + ",\"index\":5}"); }), "no spot 5");
 
+    // effects on the whole song
+    {
+        auto master = [&] { return songState (song)["masterEffects"]; };
+        const auto dry = render ("dry.wav");
+        run (song, "addEffect", R"({"track":"master","type":"reverb","index":0})");
+        run (song, "addEffect", R"({"track":"master","type":"delay","index":1})");
+        check (master().size() == 2 && master()[0]["name"] == "Reverb" && master()[1]["name"] == "Delay", "add master effects");
+        check (difference (dry, render ("wet.wav")) > 0.01f, "master effects change the sound");
+
+        run (song, "moveEffect", "{\"effect\":" + q (master()[1]["id"]) + ",\"index\":0}");
+        check (master()[0]["name"] == "Delay", "move a master effect");
+        run (song, "setEffect", "{\"effect\":" + q (master()[0]["id"]) + ",\"enabled\":false}");
+        check (! (bool) master()[0]["enabled"], "turn a master effect off");
+        run (song, "undo");
+        run (song, "undo");
+        check (master()[0]["name"] == "Reverb", "undo the move");
+
+        run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
+        run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
+        check (master().size() == 0 && difference (dry, render ("dry2.wav")) < 0.002f, "remove master effects");
+        check (throws ([&] { run (song, "addEffect", R"({"track":"master","type":"reverb","index":3})"); }), "no master spot 3");
+    }
+
     set (fx, "roomSize", 0.9);
     const auto withEffects = juce::JSON::toString (tracks (song));
     const auto sounded = render ("kept.wav");
@@ -589,29 +653,6 @@ int main()
         song.createNew();
         song.open (dir.getChildFile ("Fx/Fx.hforge"));
         check (near (drive(), 0.9) && difference (hard, render ("awopen.wav")) < 0.002f, "Airwindows survives reopening");
-    // effects on the whole song
-    {
-        auto master = [&] { return songState (song)["masterEffects"]; };
-        const auto dry = render ("dry.wav");
-        run (song, "addEffect", R"({"track":"master","type":"reverb","index":0})");
-        run (song, "addEffect", R"({"track":"master","type":"delay","index":1})");
-        check (master().size() == 2 && master()[0]["name"] == "Reverb" && master()[1]["name"] == "Delay", "add master effects");
-        check (difference (dry, render ("wet.wav")) > 0.01f, "master effects change the sound");
-
-        run (song, "moveEffect", "{\"effect\":" + q (master()[1]["id"]) + ",\"index\":0}");
-        check (master()[0]["name"] == "Delay", "move a master effect");
-        run (song, "setEffect", "{\"effect\":" + q (master()[0]["id"]) + ",\"enabled\":false}");
-        check (! (bool) master()[0]["enabled"], "turn a master effect off");
-        run (song, "undo");
-        run (song, "undo");
-        check (master()[0]["name"] == "Reverb", "undo the move");
-
-        run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
-        run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
-        check (master().size() == 0 && difference (dry, render ("dry2.wav")) < 0.002f, "remove master effects");
-        check (throws ([&] { run (song, "addEffect", R"({"track":"master","type":"reverb","index":3})"); }), "no master spot 3");
-    }
-
 
         juce::String driveKey;
         for (int i = 0; i < tracks (song)[0]["knobs"].size(); ++i)
@@ -991,6 +1032,22 @@ int main()
     check (throws ([&] { song.importMidi (junk); }), "broken MIDI errors");
     check (juce::JSON::toString (tracks (song)) == untouched, "broken MIDI leaves the song alone");
     check (throws ([&] { song.open (junk); }), "opening a non-song errors");
+
+    // hummed notes: a bit sharp of C#, a bit early and late. In C major with a 16th grid.
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    const auto humTrack = q (tracks (song)[0]["id"]);
+    const auto hummed = "{\"track\":" + humTrack + ",\"root\":0,\"minor\":false,\"snapKey\":true,\"grid\":0.25,"
+                        "\"notes\":[{\"pitch\":61.4,\"start\":1.1,\"length\":0.55}]}";
+    run (song, "addHummed", hummed);
+    check (clips (song, 0).size() == 1 && clips (song, 0)[0]["notes"].size() == 1
+             && (int) clips (song, 0)[0]["notes"][0]["pitch"] == 62
+             && near (clips (song, 0)[0]["notes"][0]["start"], 1.0) && near (clips (song, 0)[0]["notes"][0]["length"], 0.75),
+           "hummed notes land in a new clip, snapped to the key and the grid");
+    run (song, "addHummed", hummed);
+    check (clips (song, 0).size() == 1 && clips (song, 0)[0]["notes"].size() == 2, "more hummed notes join the clip");
+    check (throws ([&] { run (song, "addHummed", "{\"track\":\"\",\"root\":0,\"minor\":false,\"snapKey\":true,\"grid\":0.25,\"notes\":[]}"); }),
+           "humming needs a track");
 
     std::cout << (failures == 0 ? "ALL PASSED" : "FAILURES: " + std::to_string (failures)) << std::endl;
     return failures == 0 ? 0 : 1;

@@ -201,7 +201,12 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "ready")          return;     // the state gets sent after every command
     if (command == "newSong")        return ifSafeToDiscard ([this] { song.createNew(); });
     if (command == "save")           return save ([] {});
-    if (command == "listSongs")      return sendSongs();
+    if (command == "listSongs")     // the home page: the note popup belongs to a song
+    {
+        noteListener.reset();
+        return sendSongs();
+    }
+
     if (command == "renameSong")     return song.rename (args["name"].toString());
     if (command == "addSongFolder")
         return changeSongFolders ([&] (SongFolders& f) { f.add (args["name"].toString()); });
@@ -217,6 +222,8 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return ifSafeToDiscard ([this, path = args["path"].toString()] { song.open (juce::File (path)); });
     if (command == "audioSettings")  return showAudioSettings();
     if (command == "useDefaultAudio") return useDefaultAudio();
+    if (command == "calibrateMic")   return calibrateMicrophone();
+    if (command == "hearNote")       return toggleNoteListener();
     if (command == "openInstruments") return (void) hforge::instrumentsFolder().startAsProcess();
 
     if (command == "openSamples")
@@ -301,8 +308,6 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     hforge::runCommand (song, command, args);
 }
 
-void MainView::chooseFile (const juce::String& title, const juce::String& pattern, bool saving,
-                           std::function<void (juce::File)> use, const juce::String& suggestedName)
 // Renders a song from the picker without opening it in the editor. A second Song is loaded just for
 // the render, then dropped.
 void MainView::exportSong (const juce::File& file, const juce::String& name, const juce::String& format)
@@ -325,6 +330,8 @@ void MainView::exportSong (const juce::File& file, const juce::String& name, con
     }, name + "." + format);
 }
 
+void MainView::chooseFile (const juce::String& title, const juce::String& pattern, bool saving,
+                           std::function<void (juce::File)> use, const juce::String& suggestedName)
 {
     using Flags = juce::FileBrowserComponent;
     const int flags = Flags::canSelectFiles
@@ -409,6 +416,74 @@ void MainView::useDefaultAudio()
     const auto error = devices.setAudioDeviceSetup (setup, true);
     if (error.isNotEmpty())
         throw std::runtime_error (error.toStdString());
+}
+
+void MainView::calibrateMicrophone()
+{
+    hforge::prepareMicrophone (*engine);
+    hforge::runCommand (song, "stop", {});
+
+    const auto explain = juce::MessageBoxOptions()
+                             .withTitle ("Calibrate microphone")
+                             .withMessage ("This plays a few clicks through your speakers and listens for them on your "
+                                           "microphone, to find the delay between the two. Turn the speakers up, put the "
+                                           "microphone where you sing, and keep the room quiet. Headphones won't work.")
+                             .withButton ("Start", 1)
+                             .withButton ("Cancel", 0)
+                             .withAssociatedComponent (this);
+
+    juce::AlertWindow::showAsync (explain, [this] (int result)
+    {
+        if (result != 1)
+            return;
+
+        attempt ([this]
+        {
+            calibration = std::make_unique<hforge::MicCalibration> (*engine, [this] (std::optional<double> delay)
+            {
+                const auto message = delay
+                    ? "The microphone is " + juce::String (juce::roundToInt (*delay)) + " ms behind the speakers. "
+                      "New recordings are moved earlier by that much so they line up."
+                    : juce::String ("Couldn't hear the clicks. Turn the speakers up, move the microphone closer and try again.");
+
+                juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                                  .withTitle ("Calibrate microphone")
+                                                  .withMessage (message)
+                                                  .withButton ("OK", 1)
+                                                  .withAssociatedComponent (this),
+                                              nullptr);
+            });
+        });
+    });
+}
+
+// the note popup: the button opens it, the same button closes it
+void MainView::toggleNoteListener()
+{
+    if (noteListener != nullptr)
+    {
+        noteListener.reset();
+        return;
+    }
+
+    hforge::prepareMicrophone (*engine);
+
+    NoteListener::Hooks hooks;
+    hooks.beatHeard = [this] (double secondsAgo) -> std::optional<double>
+    {
+        auto& transport = song.edit().getTransport();
+
+        if (! transport.isPlaying())
+            return {};
+
+        // the microphone hears late by the calibrated delay, on top of how old the sound already is
+        const auto delay = secondsAgo + engine->getDeviceManager().getDefaultWaveInDevice()->getRecordAdjustmentMs() / 1000.0;
+        return song.edit().tempoSequence.toBeats (transport.getPosition() - hforge::te::TimeDuration::fromSeconds (delay)).inBeats();
+    };
+    // the screen knows the track and key, so it sends the notes on to the song
+    hooks.hummed = [this] (const juce::var& notes) { browser.emitEventIfBrowserIsVisible ("humNotes", notes); };
+
+    noteListener = std::make_unique<NoteListener> (engine->getDeviceManager().deviceManager, *this, std::move (hooks));
 }
 
 void MainView::showAudioSettings()

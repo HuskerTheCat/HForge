@@ -1,6 +1,7 @@
 #include "Commands.h"
 #include "Automation.h"
 #include "Effects.h"
+#include "HumNotes.h"
 #include "Instruments.h"
 #include "MidiTools.h"
 #include "Plugins.h"
@@ -336,6 +337,10 @@ namespace
                 if (plugin->itemID.toString() == id && isEffect (*plugin))
                     return *plugin;
 
+        for (auto plugin : song.edit().getMasterPluginList())
+            if (plugin->itemID.toString() == id && isEffect (*plugin))
+                return *plugin;
+
         fail ("That effect is gone");
         std::abort();
     }
@@ -367,10 +372,6 @@ namespace
         auto& effect = findEffect (song, a);
 
         if (a.hasProperty ("setting") && effectTypeOf (effect) == nullptr) fail ("Use the plugin's own window");
-        for (auto plugin : song.edit().getMasterPluginList())
-            if (plugin->itemID.toString() == id && isEffect (*plugin))
-                return *plugin;
-
         if (a.hasProperty ("setting")) setEffectValue (effect, a["setting"].toString(), (float) num (a, "value"));
         if (a.hasProperty ("enabled")) effect.setEnabled ((bool) a["enabled"]);
     }
@@ -384,6 +385,10 @@ namespace
             for (auto plugin : track->pluginList)
                 if (plugin->itemID.toString() == id)
                     return plugin->showWindowExplicitly();
+
+        for (auto plugin : song.edit().getMasterPluginList())
+            if (plugin->itemID.toString() == id)
+                return plugin->showWindowExplicitly();
 
         fail ("That plugin is gone");
     }
@@ -409,10 +414,6 @@ namespace
     // ---- clips ----
     void addClip (Song& song, const juce::var& a)
     {
-        for (auto plugin : song.edit().getMasterPluginList())
-            if (plugin->itemID.toString() == id)
-                return plugin->showWindowExplicitly();
-
         auto& track = findTrack (song, a);
 
         if (! playsNotes (track))
@@ -845,6 +846,74 @@ namespace
         insertNotes (findMidiClip (song, a), a, 0, &song.edit().getUndoManager());
     }
 
+    // Notes that were hummed. The pitch is a piano key with a fraction, start and length are in song beats.
+    // They snap to the grid and, when asked, to the key, then go into a clip on the track that covers
+    // them, or a new one if there isn't one.
+    void addHummed (Song& song, const juce::var& a)
+    {
+        if (need (a, "track").toString().isEmpty())
+            fail ("Pick a track to hum into first");
+
+        auto& track = findTrack (song, a);
+
+        if (! playsNotes (track))
+            fail ("Audio tracks take sounds, not notes. Pick a track with an instrument");
+
+        const auto grid = atLeast (a, "grid", shortest);
+        const auto snap = (bool) need (a, "snapKey");
+
+        struct Heard { int pitch; double start; double end; };
+        std::vector<Heard> heard;
+
+        for (auto& item : list (a, "notes"))
+        {
+            const auto start = std::round (num (item, "start") / grid) * grid;
+            const auto end = std::round ((num (item, "start") + num (item, "length")) / grid) * grid;
+            const auto pitch = num (item, "pitch");
+            heard.push_back ({ snap ? nearestKeyNote (pitch, (int) num (a, "root"), (bool) need (a, "minor"))
+                                    : (int) std::lround (pitch),
+                               std::max (0.0, start), std::max (start + grid, end) });
+        }
+
+        if (heard.empty())
+            fail ("No notes were heard");
+
+        double first = heard.front().start, last = heard.front().end;
+
+        for (auto& h : heard)
+        {
+            first = std::min (first, h.start);
+            last = std::max (last, h.end);
+        }
+
+        auto& edit = song.edit();
+        te::MidiClip* clip = nullptr;
+
+        for (auto other : track.getClips())
+            if (auto midi = dynamic_cast<te::MidiClip*> (other))
+                if (midi->getStartBeat().inBeats() <= first
+                      && midi->getStartBeat().inBeats() + midi->getLengthInBeats().inBeats() >= last)
+                    clip = midi;
+
+        if (clip == nullptr)
+        {
+            const auto bar = (double) edit.tempoSequence.getTimeSig (0)->numerator.get();
+            const auto start = std::floor (first / bar) * bar;
+            clip = track.insertMIDIClip (track.getName(), timeRange (edit, start, std::ceil (last / bar) * bar - start), nullptr).get();
+
+            if (clip == nullptr)
+                fail ("Couldn't add a clip");
+
+            makeRoom (*clip);
+        }
+
+        const auto shift = clip->getOffsetInBeats().inBeats() - clip->getStartBeat().inBeats();
+
+        for (auto& h : heard)
+            clip->getSequence().addNote (h.pitch, te::BeatPosition::fromBeats (h.start + shift),
+                                         te::BeatDuration::fromBeats (h.end - h.start), 100, 0, &edit.getUndoManager());
+    }
+
     void setNotes (Song& song, const juce::var& a)
     {
         auto& clip = findMidiClip (song, a);
@@ -1045,7 +1114,7 @@ namespace
         { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
         { "joinClips", { joinClips } },
         { "addMarker", { addMarker } },     { "setMarker", { setMarker } },       { "removeMarker", { removeMarker } },
-        { "addNotes", { addNotes } },       { "setNotes", { setNotes } },
+        { "addNotes", { addNotes } },       { "addHummed", { addHummed } },       { "setNotes", { setNotes } },
         { "removeNotes", { removeNotes } }, { "quantize", { quantize } },         { "humanize", { humanize } },
         { "strum", { strum } },             { "glue", { glue } },                 { "snapToKey", { snapToKey } },
         { "arpeggiate", { arpeggiate } },   { "addChord", { addChord } },         { "setSong", { setSong } },

@@ -56,6 +56,9 @@ target_sources(hforge_engine INTERFACE
     engine/AudioPeaks.cpp
     engine/Samples.cpp
     engine/Levels.cpp
+    engine/MicCalibration.cpp
+    engine/PitchDetector.cpp
+    engine/HumNotes.cpp
     engine/Commands.cpp
     engine/SongState.cpp
     engine/Instruments.cpp
@@ -109,7 +112,7 @@ juce_add_gui_app(HForge
     NEEDS_WEB_BROWSER TRUE
     NEEDS_WEBVIEW2 TRUE
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/hforge-icon.png")
-target_sources(HForge PRIVATE app/Main.cpp app/MainView.cpp app/PluginWindow.cpp app/SongFolders.cpp)
+target_sources(HForge PRIVATE app/Main.cpp app/MainView.cpp app/PluginWindow.cpp app/SongFolders.cpp app/NoteListener.cpp)
 target_compile_definitions(HForge PRIVATE
     JUCE_WEB_BROWSER=1
     JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1

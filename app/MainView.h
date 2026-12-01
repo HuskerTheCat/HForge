@@ -1,11 +1,13 @@
 #pragma once
 #include <juce_gui_extra/juce_gui_extra.h>
+#include "MicCalibration.h"
+#include "NoteListener.h"
 #include "PluginWindow.h"
 #include "Song.h"
 
-// The window contents: a web view showing the screen, wired to the song.
 class SongFolders;
 
+// The window contents: a web view showing the screen, wired to the song.
 class MainView : public juce::Component,
                  private juce::Timer
 {
@@ -30,6 +32,8 @@ private:
     void changeSongFolders (const std::function<void (SongFolders&)>&);     // then sends the list again
     void showAudioSettings();
     void useDefaultAudio();
+    void calibrateMicrophone();
+    void toggleNoteListener();
     void timerCallback() override;
     void autosave();
     void recover();         // the unsaved song from before a crash
@@ -40,6 +44,8 @@ private:
     std::unique_ptr<hforge::te::Engine> engine { hforge::makeEngine ("HForge", std::make_unique<AppUI>()) };
     hforge::Song song { *engine };
     juce::WebBrowserComponent browser;
+    std::unique_ptr<hforge::MicCalibration> calibration;    // the last measuring, kept until the next one
+    std::unique_ptr<NoteListener> noteListener;             // there while the note popup is open
     std::unique_ptr<juce::FileChooser> chooser;
     juce::uint32 lastAutosave = juce::Time::getMillisecondCounter();
 };

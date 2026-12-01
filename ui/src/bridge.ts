@@ -17,7 +17,9 @@ export function preview(track: string, pitches: number[]) {
   previewNotes(track, pitches.map(pitch => ({ pitch, start: 0, length: 1, velocity: 100 })));
 }
 
-type Events = { state: SongState; transport: TransportState; error: string; songs: { folders: string[]; songs: SavedSong[] }; opened: null };
+type Events = { state: SongState; transport: TransportState; error: string; songs: { folders: string[]; songs: SavedSong[] }; opened: null;
+  humNotes: { notes: { pitch: number; start: number; length: number }[]; snapKey: boolean; grid: number };   // from the mic: pitch is a piano key with a fraction, start and length are in beats
+};
 
 export function listen<K extends keyof Events>(event: K, handler: (value: Events[K]) => void) {
   (window as any).__JUCE__.backend.addEventListener(event, handler);
