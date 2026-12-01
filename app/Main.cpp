@@ -26,7 +26,14 @@ public:
     const juce::String getApplicationName() override       { return JUCE_APPLICATION_NAME_STRING; }
     const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
 
-    void initialise (const juce::String&) override         { window = std::make_unique<MainWindow>(); }
+    void initialise (const juce::String& commandLine) override
+    {
+        // plugin scans run in a copy of this app so a crashing plugin only takes the copy down
+        if (tracktion::PluginManager::startChildProcessPluginScan (commandLine))
+            return;
+
+        window = std::make_unique<MainWindow>();
+    }
     void shutdown() override                               { window = nullptr; }
 
     void systemRequestedQuit() override

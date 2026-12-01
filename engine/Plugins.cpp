@@ -1,4 +1,5 @@
 #include "Plugins.h"
+#include "AppFolders.h"
 #include "Instruments.h"
 #include "Samples.h"
 #include "SoundFontPlugin.h"
@@ -56,7 +57,7 @@ namespace
 
 juce::File pluginsFolder()
 {
-    return juce::File (juce::CharPointer_UTF8 (HFORGE_PLUGINS_DIR));
+    return appFolder ("plugins");
 }
 
 juce::FileSearchPath pluginSearchPath()
@@ -70,14 +71,18 @@ juce::StringArray scanPlugins (te::Engine& engine, const juce::FileSearchPath& w
 {
     juce::VST3PluginFormat format;
 
-    // if a plugin takes the whole app down, this file makes the next scan skip it
-    const auto crashed = engine.getPropertyStorage().getAppPrefsFolder().getChildFile ("crashed-plugins.txt");
-    juce::PluginDirectoryScanner scanner (engine.getPluginManager().knownPluginList, format, where, true, crashed);
+    // Tracktion scans each VST3 in a separate copy of the app (see Main.cpp). One that crashes is
+    // blacklisted, which is saved with the plugin list, so later scans skip it.
+    auto& known = engine.getPluginManager().knownPluginList;
+    juce::PluginDirectoryScanner scanner (known, format, where, true, {});
     juce::String name;
 
     while (scanner.scanNextFile (true, name)) {}
 
-    return scanner.getFailedFiles();
+    auto skipped = scanner.getFailedFiles();
+    skipped.addArray (known.getBlacklistedFiles());
+    skipped.removeDuplicates (false);
+    return skipped;
 }
 
 juce::String pluginId (const juce::PluginDescription& d)    { return "vst3:" + d.createIdentifierString(); }

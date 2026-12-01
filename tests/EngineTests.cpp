@@ -88,10 +88,22 @@ namespace
     }
 }
 
-int main()
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceRunning;
     auto engine = makeEngine ("HForgeTests");
+
+    // the plugin scan starts a copy of this program to load each plugin in
+    juce::StringArray args;
+    for (int i = 1; i < argc; ++i)
+        args.add (argv[i]);
+
+    if (te::PluginManager::startChildProcessPluginScan (args.joinIntoString (" ")))
+    {
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        return 0;
+    }
+
     Song song (*engine);
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("hforge-tests");

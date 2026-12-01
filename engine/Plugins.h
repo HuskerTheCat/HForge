@@ -7,7 +7,7 @@ namespace hforge
     juce::File pluginsFolder();                 // drop .vst3 files in here
     juce::FileSearchPath pluginSearchPath();    // the usual Windows place plus that folder
 
-    // Finds the VST3s in those folders. Returns the files that wouldn't load.
+    // Finds the VST3s in those folders. Returns the files that wouldn't load or crashed (those are skipped from then on).
     juce::StringArray scanPlugins (te::Engine&, const juce::FileSearchPath&);
 
     std::vector<juce::PluginDescription> knownPlugins (te::Engine&, bool instruments);
