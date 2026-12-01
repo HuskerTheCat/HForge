@@ -22,7 +22,9 @@ void registerEffects (te::Engine& engine)
     registerTypes<te::AirWindowsToTape5, te::AirWindowsDensity, te::AirWindowsDrive, te::AirWindowsDeRez2,
                   te::AirWindowsButterComp2, te::AirWindowsPressure4, te::AirWindowsPop, te::AirWindowsDeEss,
                   te::AirWindowsMV, te::AirWindowsTapeDelay, te::AirWindowsWider, te::AirWindowsVibrato,
-                  te::AirWindowsTremolo> (engine.getPluginManager());
+                  te::AirWindowsTremolo, te::AirWindowsLowpass2, te::AirWindowsHighpass2, te::AirWindowsHardVacuum,
+                  te::AirWindowsDesk4, te::AirWindowsFracture, te::AirWindowsChorusEnsemble, te::AirWindowsMelt,
+                  te::AirWindowsDistance2, te::AirWindowsPocketVerbs> (engine.getPluginManager());
 }
 
 const std::vector<EffectType>& effectTypes()
@@ -83,6 +85,17 @@ const std::vector<EffectType>& effectTypes()
         { te::AirWindowsDeRez2::xmlTypeName, "Lo-fi", "Tape and drive", {
             knob ("rate", "Sample rate", 0.35f), knob ("rez", "Bit depth", 0.4f) } },
 
+        { te::AirWindowsHardVacuum::xmlTypeName, "Tube", "Tape and drive", {
+            knob ("drive", "Drive", 0.4f), knob ("warmth", "Warmth", 0.4f), knob ("aura", "Sparkle", 0.3f),
+            knob ("output", "Output", 1.0f) } },
+
+        { te::AirWindowsDesk4::xmlTypeName, "Analog desk", "Tape and drive", {
+            knob ("overdrive", "Drive", 0.5f), knob ("hichoke", "Soften highs", 0.3f), knob ("powersag", "Sag", 0.3f),
+            knob ("frequency", "Tone", 0.54f), knob ("outputtrim", "Output", 0.84f) } },
+
+        { te::AirWindowsFracture::xmlTypeName, "Crunch", "Tape and drive", {
+            knob ("drive", "Drive", 0.5f), knob ("fracture", "Edge", 0.5f), knob ("outlvl", "Output", 0.8f) } },
+
         { te::AirWindowsButterComp2::xmlTypeName, "Glue compressor", "Dynamics", {
             knob ("compress", "Squeeze", 0.5f), knob ("output", "Output", 0.5f) } },
 
@@ -107,11 +120,33 @@ const std::vector<EffectType>& effectTypes()
         { te::AirWindowsWider::xmlTypeName, "Widener", "Space", {
             knob ("width", "Width", 0.7f), knob ("center", "Center", 0.5f) } },
 
+        { te::AirWindowsDistance2::xmlTypeName, "Distance", "Space", {
+            knob ("atmosph", "Air", 0.85f), knob ("darken", "Darken", 0.7f) } },
+
+        { te::AirWindowsPocketVerbs::xmlTypeName, "Small room", "Space", {
+            knob ("type", "Room type", 0.3f), knob ("size", "Size", 0.5f), knob ("gating", "Cut tail", 0.0f),
+            { id::wet, "Reverb", 0.0f, 1.0f, 0.5f, "percent" },
+            { id::dry, "Original", 0.0f, 1.0f, 1.0f, "percent" } } },
+
         { te::AirWindowsVibrato::xmlTypeName, "Vibrato", "Movement", {
             knob ("speed", "Speed", 0.3f), knob ("depth", "Depth", 0.3f) } },
 
         { te::AirWindowsTremolo::xmlTypeName, "Tremolo", "Movement", {
             knob ("speed", "Speed", 0.5f), knob ("depth", "Depth", 0.7f) } },
+
+        { te::AirWindowsChorusEnsemble::xmlTypeName, "Ensemble chorus", "Movement", {
+            knob ("speed", "Speed", 0.5f), knob ("range", "Range", 0.5f),
+            { id::wet, "Chorus", 0.0f, 1.0f, 0.8f, "percent" },
+            { id::dry, "Original", 0.0f, 1.0f, 1.0f, "percent" } } },
+
+        { te::AirWindowsMelt::xmlTypeName, "Melt", "Movement", {
+            knob ("depth", "Depth", 0.25f), knob ("range", "Range", 0.75f), knob ("output", "Output", 1.0f) } },
+
+        { te::AirWindowsLowpass2::xmlTypeName, "Low-pass", "Filters", {
+            knob ("lowpass", "Darkness", 0.6f) } },
+
+        { te::AirWindowsHighpass2::xmlTypeName, "High-pass", "Filters", {
+            knob ("hipass", "Thin out", 0.6f) } },
     };
 
     return types;

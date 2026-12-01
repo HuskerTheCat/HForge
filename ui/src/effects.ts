@@ -2,6 +2,7 @@
 // and the library on the right. Drag from the library into the chain, or drag cards to reorder.
 import { send } from './bridge';
 import { button, el, slider } from './dom';
+import { effectIcon, icon } from './icons';
 import type { Effect, EffectSetting, Track } from './types';
 import { selectedTrack, view } from './view';
 
@@ -13,6 +14,11 @@ function readable(v: number, format: string) {
   if (format === 'gain') return `${(20 * Math.log10(v)).toFixed(1)} dB`;
   if (format === 'ratio') return `${(1 / v).toFixed(1)} : 1`;
   return v.toFixed(1);
+}
+
+// VST3 effects all share the plug icon, the built in ones each have their own
+function iconFor(name: string, isPlugin: boolean) {
+  return isPlugin ? icon('plug') : effectIcon(name);
 }
 
 function setting(effect: Effect, s: EffectSetting) {
@@ -33,7 +39,7 @@ function body(effect: Effect) {
 function card(effect: Effect) {
   const node = el('div', { className: 'effect' + (effect.enabled ? '' : ' off') });
   // only the title drags, so the sliders still work
-  const title = el('b', { textContent: effect.name, draggable: true, title: 'Drag to move' });
+  const title = el('b', { draggable: true, title: 'Drag to move' }, iconFor(effect.name, effect.isPlugin), effect.name);
   title.ondragstart = e => {
     e.dataTransfer!.setData('text/plain', `move:${effect.id}`);
     e.dataTransfer!.setDragImage(node, 20, 20);
@@ -85,7 +91,8 @@ function library() {
   const list = el('div', { className: 'library-list' }, ...[...new Set(types.map(t => t.group))].map(group =>
     el('div', { className: 'family' }, el('h4', { textContent: group }),
       ...types.filter(t => t.group === group).map(t => {
-        const item = el('div', { className: 'library-item', textContent: t.name, draggable: true });
+        const item = el('div', { className: 'library-item', draggable: true },
+          iconFor(t.name, t.group === 'VST3 plugins'), el('span', { textContent: t.name }));
         item.ondragstart = e => e.dataTransfer!.setData('text/plain', `add:${t.type}`);
         return item;
       }))));

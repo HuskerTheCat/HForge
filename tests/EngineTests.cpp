@@ -420,7 +420,7 @@ int main()
     };
     const auto dry = render ("dry.wav");
     check (difference (dry, render ("dry2.wav")) < 0.001f, "rendering twice sounds the same");
-    check (songState (song)["effectTypes"].size() == 19, "all the built in effects to pick from");
+    check (songState (song)["effectTypes"].size() == 28, "all the built in effects to pick from");
 
     for (int i = 0; i < songState (song)["effectTypes"].size(); ++i)
     {
@@ -562,7 +562,7 @@ int main()
     const auto synthId = pluginId (knownPlugins (*engine, true)[0]);
     const auto gainId = pluginId (knownPlugins (*engine, false)[0]);
     check (songState (song)["instruments"].size() == (int) (instruments().size() + samples().size()) + 1
-             && songState (song)["effectTypes"].size() == 20, "plugins show up in the lists");
+             && songState (song)["effectTypes"].size() == 29, "plugins show up in the lists");
 
     song.createNew();
     run (song, "addTrack", "{\"instrument\":" + q (synthId) + "}");

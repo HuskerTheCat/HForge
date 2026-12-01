@@ -216,21 +216,25 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .chain { flex: 1; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; overflow: auto; }
 .chain > * { flex: none; border-left: 3px solid transparent; }
 .chain > .drop-before { border-left-color: var(--accent); }
-.drop-here { width: 200px; align-self: stretch; display: grid; place-items: center; color: var(--dim); border: 1px dashed var(--line); border-radius: 12px; }
-.effect b { cursor: grab; }
-.library { width: 240px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--panel); border-left: 1px solid var(--line); }
+.drop-here { width: 260px; align-self: stretch; display: grid; place-items: center; font-size: 15px; color: var(--dim); border: 1px dashed var(--line); border-radius: 14px; }
+.library { width: 360px; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--panel); border-left: 1px solid var(--line); font-size: 15px; }
+.library > strong { font-size: 17px; }
+.library input { font-size: 15px; padding: 8px 12px; }
 .library-list { flex: 1; overflow: auto; }
-.library-list h4 { margin-top: 8px; }
-.library-item { padding: 6px 10px; border-radius: 8px; background: var(--raised); margin-bottom: 4px; cursor: grab; }
+.library-list h4 { margin-top: 12px; font-size: 13px; }
+.library-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--raised); margin-bottom: 6px; cursor: grab; }
+.library-item .icon svg { width: 24px; height: 24px; color: var(--accent); }
 .library-item:hover { outline: 1px solid var(--accent); }
-.effect { width: 270px; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--accent); border-radius: 12px; padding: 10px 12px; }
-.effect .open { width: 100%; margin-top: 6px; }
+.effect { width: 340px; font-size: 15px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; padding: 14px 16px; }
+.effect .open { width: 100%; margin-top: 8px; padding: 8px; }
 .effect.off { border-top-color: var(--line); color: var(--dim); }
-.effect b { flex: 1; }
-.effect label { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
-.effect em { width: 68px; font-style: normal; color: var(--dim); }
+.effect b { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 17px; cursor: grab; }
+.effect b .icon svg { width: 26px; height: 26px; color: var(--accent); }
+.effect.off b .icon svg { color: var(--dim); }
+.effect label { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.effect em { width: 104px; font-style: normal; color: var(--dim); }
 .effect input { flex: 1; }
-.effect label span { width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+.effect label span { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
 
 .drums { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .drum-tools { padding: 6px 12px; margin: 0; gap: 8px; background: var(--panel); border-bottom: 1px solid var(--line); }

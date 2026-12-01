@@ -25,15 +25,56 @@ const PATHS = {
   down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
 };
 
-export function icon(name: keyof typeof PATHS) {
+// One per built in effect, by the name the effects library shows
+const EFFECT_PATHS: Record<string, string> = {
+  'Reverb': '<circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="10"/>',
+  'Delay': '<path d="M4 5v14M9 7v10M14 9v6M19 11v2"/>',
+  'EQ': '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="15" r="2"/>',
+  'Compressor': '<path d="M3 8h6l3 3M21 8h-6l-3 3M3 16h6l3-3M21 16h-6l-3-3"/>',
+  'Chorus': '<path d="M3 11c3-7 6-7 9 0s6 7 9 0M3 16c3-7 6-7 9 0s6 7 9 0"/>',
+  'Phaser': '<path d="M3 12c3-8 6-8 9 0M12 12c3 8 6 8 9 0"/>',
+  'Tape': '<circle cx="7" cy="11" r="4"/><circle cx="17" cy="11" r="4"/><path d="M7 15h10M7 7h10"/>',
+  'Saturation': '<path d="M3 19C6 5 8 6 10 6h4c2 0 4-1 7 13"/>',
+  'Distortion': '<path d="M3 12l3-7 3 14 3-14 3 14 3-7h3"/>',
+  'Lo-fi': '<path d="M3 19h4v-4h4v-4h4V7h6"/>',
+  'Tube': '<ellipse cx="12" cy="9" rx="5" ry="6"/><path d="M9 7h6M9 11h6M9 15v5M15 15v5"/>',
+  'Analog desk': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 8v8M12 8v8M16 8v8"/>',
+  'Crunch': '<path d="M13 3L5 13h6l-1 8 8-11h-6z"/>',
+  'Glue compressor': '<rect x="4" y="5" width="16" height="5" rx="2"/><rect x="4" y="14" width="16" height="5" rx="2"/>',
+  'Heavy compressor': '<path d="M4 8h16l-2 11H6zM9 8V5h6v3"/>',
+  'Pop compressor': '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/>',
+  'De-esser': '<path d="M16 6c-1-2-7-2-7 2 0 4 8 3 8 8 0 4-7 4-9 1"/>',
+  'Big reverb': '<path d="M4 20V10l8-6 8 6v10zM9 20v-6h6v6"/>',
+  'Tape echo': '<circle cx="8" cy="12" r="4"/><path d="M15 8c3 1 5 3 5 4s-2 3-5 4"/>',
+  'Widener': '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
+  'Distance': '<path d="M4 21L10 5h4l6 16M12 9v3M12 15v3"/>',
+  'Small room': '<path d="M5 21V4h14v17M3 21h18M15 12h.01" stroke-width="2.4"/>',
+  'Vibrato': '<path d="M3 12c2-5 3-5 5 0s3 5 5 0 3-5 5 0 2 2 3 0"/>',
+  'Tremolo': '<path d="M3 12h2M8 9v6M12 5v14M16 9v6M20 11v2"/>',
+  'Ensemble chorus': '<path d="M4 8c4-3 12-3 16 0M4 12c4-3 12-3 16 0M4 16c4-3 12-3 16 0"/>',
+  'Melt': '<path d="M12 3c4 6 6 8 6 11a6 6 0 0 1-12 0c0-3 2-5 6-11z"/>',
+  'Low-pass': '<path d="M3 8h9c4 0 5 8 9 8"/>',
+  'High-pass': '<path d="M3 16c4 0 5-8 9-8h9"/>',
+};
+
+function draw(paths: string) {
   const node = document.createElement('span');
   node.className = 'icon';
   node.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ` +
-    `stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
+    `stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
   return node;
 }
 
 // The app logo: the flame bars from the app icon, then the name.
+export function icon(name: keyof typeof PATHS) {
+  return draw(PATHS[name]);
+}
+
+export function effectIcon(name: string) {
+  if (!(name in EFFECT_PATHS)) throw new Error(`No icon for the effect ${name}`);
+  return draw(EFFECT_PATHS[name]);
+}
+
 export function logo() {
   const node = document.createElement('strong');
   node.className = 'logo';
