@@ -1,7 +1,7 @@
 import { clipActions } from './actions';
 import { send } from './bridge';
 import { automationRows } from './automation';
-import { drag, el, iconButton } from './dom';
+import { contextMenu, drag, el, iconButton } from './dom';
 import { icon } from './icons';
 import { scrub, seek } from './playhead';
 import { addAudio, addDrums, addTrack, trackHeader } from './trackHeader';
@@ -32,7 +32,8 @@ function loopStrip() {
     className: 'loop-region' + (song.loopOn ? ' on' : ''),
     style: `left:${song.loopStart * pxPerBeat}px;width:${(song.loopEnd - song.loopStart) * pxPerBeat}px`,
   });
-  const strip = el('div', { className: 'loop-strip', title: 'Drag here to set the loop' }, region);
+  const strip = el('div', { className: 'loop-strip', title: 'Drag here to set the loop' }, region,
+    ...(song.loopEnd > song.loopStart ? [] : [el('em', { textContent: 'Loop: drag here to set' })]));
 
   strip.onpointerdown = e => {
     if (e.button !== 0) return;
@@ -55,12 +56,14 @@ function loopStrip() {
 
 // new markers get the next name in a usual song shape
 const SECTIONS = ['Intro', 'Verse', 'Chorus', 'Verse', 'Chorus', 'Bridge', 'Chorus', 'Outro'];
+const nextSection = () => SECTIONS[view.song.markers.length % SECTIONS.length];
 
 // The strip under the loop strip with the song's sections. Double-click empty space to add one,
 // click a marker to jump there, drag it to move it, double-click its name to rename it.
 function markerStrip() {
   const { song, pxPerBeat } = view;
-  const strip = el('div', { className: 'marker-strip', title: 'Double-click to add a section marker' });
+  const strip = el('div', { className: 'marker-strip', title: 'Double-click to add a section marker' },
+    ...(song.markers.length ? [] : [el('em', { textContent: 'Sections: double-click to add' })]));
 
   song.markers.forEach((m, index) => {
     const label = el('span', { textContent: m.name });
@@ -78,16 +81,25 @@ function markerStrip() {
         else send('setMarker', { marker: index, beat: at(dx) });
       });
     };
-    flag.ondblclick = e => {
+    const renameIt = () => rename(label, m.name, name => send('setMarker', { marker: index, name }));
+    flag.ondblclick = e => { e.stopPropagation(); renameIt(); };
+    flag.oncontextmenu = e => {
       e.stopPropagation();
-      rename(label, m.name, name => send('setMarker', { marker: index, name }));
+      contextMenu(e, [
+        ['Jump here', () => seek(m.beat)],
+        ['Rename', renameIt],
+        ['Delete', () => send('removeMarker', { marker: index })],
+      ]);
     };
     strip.append(flag);
   });
 
-  strip.ondblclick = e => {
-    const beat = Math.max(0, snapped((e.clientX - strip.getBoundingClientRect().left) / pxPerBeat, clipStep()));
-    send('addMarker', { beat, name: SECTIONS[song.markers.length % SECTIONS.length] });
+  const beatAt = (e: MouseEvent) => Math.max(0, snapped((e.clientX - strip.getBoundingClientRect().left) / pxPerBeat, clipStep()));
+  const addAt = (beat: number) => send('addMarker', { beat, name: nextSection() });
+  strip.ondblclick = e => addAt(beatAt(e));
+  strip.oncontextmenu = e => {
+    const beat = beatAt(e);
+    contextMenu(e, [['Add section marker here', () => addAt(beat)]]);
   };
   return strip;
 }
@@ -297,6 +309,26 @@ function clipBox(clip: Clip, track: Track) {
     });
   };
 
+  node.oncontextmenu = e => {
+    e.stopPropagation();
+    view.trackId = track.id;
+    const here = snapped(clip.start + (e.clientX - node.getBoundingClientRect().left) / pxPerBeat, clipStep());
+    if (!view.clipIds.has(clip.id)) { selectClip(clip.id); redraw(); }
+    const label = () => document.querySelector<HTMLElement>(`.clip[data-id="${clip.id}"] > span`)!;
+    contextMenu(e, [
+      ...(clip.audio ? [] : [['Open in piano roll', () => { view.panel = 'roll'; redraw(); }] as [string, () => void]]),
+      ['Rename', () => rename(label(), clip.name, name => send('setClip', { clip: clip.id, name }))],
+      ['Cut  (Ctrl+X)', clipActions.cut],
+      ['Copy  (Ctrl+C)', clipActions.copy],
+      ['Paste at play line  (Ctrl+V)', clipActions.paste],
+      ['Duplicate  (Ctrl+D)', clipActions.duplicate],
+      ['Copy to end of track', clipActions.duplicateToEnd],
+      ['Split here', () => send('splitClip', { clip: clip.id, beat: here })],
+      ['Join picked clips  (J)', clipActions.join],
+      ['Delete  (Del)', clipActions.remove],
+    ]);
+  };
+
   node.ondblclick = e => {
     e.stopPropagation();
     if ((e.target as HTMLElement).tagName === 'SPAN')
@@ -332,9 +364,20 @@ function lane(track: Track, width: number) {
       if (view.panel && view.panel !== 'roll') redraw();
     }
   };
+  const addHere = (e: MouseEvent) => clipActions.add(track.id, Math.floor(beatAt(e) / bar) * bar, 2 * bar);
   node.ondblclick = e => {
     if (track.audio) return;    // audio tracks get their clips from File > Import audio
-    send('addClip', { track: track.id, start: Math.floor(beatAt(e) / bar) * bar, length: 2 * bar });
+    addHere(e);
+  };
+  node.oncontextmenu = e => {
+    view.trackId = track.id;
+    const here = Math.max(0, snapped(beatAt(e), clipStep()));
+    contextMenu(e, [
+      ...(track.audio ? [] : [['Add clip here', () => addHere(e)] as [string, () => void]]),
+      ['Paste here  (Ctrl+V)', () => { seek(here); clipActions.paste(); }],
+      ['Select all clips  (Ctrl+A)', () => { clipActions.selectAll(); redraw(); }],
+      ['Add section marker here', () => send('addMarker', { beat: here, name: nextSection() })],
+    ]);
   };
   return node;
 }

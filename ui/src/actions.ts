@@ -34,6 +34,11 @@ function pasteAll(clips: { clip: string; track: string; start: number }[]) {
 }
 
 export const clipActions = {
+  // a new empty clip, picked once it shows up
+  add(track: string, start: number, length: number) {
+    pickClipsAt = [{ track, start }];
+    send('addClip', { track, start, length });
+  },
   split() {
     if (selectedClip()) send('splitClip', { clip: view.clipId, beat: snapped(view.beat, clipStep()) });
   },
