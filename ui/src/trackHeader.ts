@@ -1,9 +1,9 @@
 import { send } from './bridge';
-import { button, el, iconButton, knob, slider } from './dom';
+import { button, drag, el, iconButton, knob, slider } from './dom';
 import { icon } from './icons';
 import { meter } from './meters';
 import type { Instrument, Track } from './types';
-import { isDrums, redraw, view, type Panel } from './view';
+import { isDrums, redraw, TRACK_COLORS, view, type Panel } from './view';
 
 // set after adding a track, so the instrument list opens on it
 export let pickNewTrack = false;
@@ -32,15 +32,74 @@ function open(track: Track, panel: Panel) {
   redraw();
 }
 
+const rowOf = (track: Track) => view.song.tracks.indexOf(track);
+const moveTo = (track: Track, index: number) => {
+  if (index !== rowOf(track)) send('moveTrack', { track: track.id, index });
+};
+
+// the palette plus any colour you like
+function colorPicker(track: Track, done: () => void) {
+  const custom = el('input', { type: 'color', value: track.color, title: 'Any colour' });
+  custom.onchange = () => send('setTrack', { track: track.id, color: custom.value });
+  return el('div', { className: 'swatches' },
+    ...TRACK_COLORS.map(color => button('', () => { done(); send('setTrack', { track: track.id, color }); },
+      { className: 'swatch' + (color === track.color ? ' on' : ''), title: color, style: `background:${color}` })),
+    custom);
+}
+
 function moreMenu(track: Track) {
-  const item = (label: string, run: () => void) =>
-    button(label, () => { (document.activeElement as HTMLElement)?.blur(); run(); });
+  const blur = () => (document.activeElement as HTMLElement)?.blur();
+  const item = (label: string, run: () => void, disabled = false) =>
+    button(label, () => { blur(); run(); }, { disabled });
+  const row = rowOf(track), last = view.song.tracks.length - 1;
   return el('div', { className: 'menu more' },
     iconButton(icon('more'), 'Track menu', () => {}),
     el('div', { className: 'menu-items' },
       ...(track.audio ? [] : [item('Change instrument', () => open(track, 'instrument'))]),
       item('Effects', () => open(track, 'effects')),
+      item('Duplicate track', () => send('duplicateTrack', { track: track.id })),
+      item('Move up', () => moveTo(track, row - 1), row === 0),
+      item('Move down', () => moveTo(track, row + 1), row === last),
+      colorPicker(track, blur),
       item('Delete track', () => send('removeTrack', { track: track.id }))));
+}
+
+// Grab the header anywhere that isn't a control and drag it up or down to move the track.
+function dragToReorder(header: HTMLElement, track: Track) {
+  header.onpointerdown = e => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, .knob, .menu, .row-resize')) return;
+    drag(e, (_, dy) => {
+      header.classList.add('lifted');
+      header.style.transform = `translateY(${dy}px)`;
+    }, (_, dy, up) => {
+      header.classList.remove('lifted');
+      header.style.transform = '';
+      if (Math.abs(dy) < 4) return;
+      const others = [...document.querySelectorAll<HTMLElement>('.track-header')].filter(h => h !== header);
+      moveTo(track, others.filter(h => {
+        const box = h.getBoundingClientRect();
+        return box.top + box.height / 2 < up.clientY;
+      }).length);
+    });
+  };
+}
+
+// The bottom edge: drag it to make the row taller or shorter.
+function resizer(track: Track) {
+  const edge = el('div', { className: 'row-resize', title: 'Drag to make the track taller or shorter' });
+  edge.onpointerdown = e => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const line = edge.closest<HTMLElement>('.line')!;
+    const from = edge.parentElement!.getBoundingClientRect().height;
+    const height = (dy: number) => Math.round(Math.max(56, Math.min(240, from + dy)));
+    drag(e, (_, dy) => line.style.setProperty('--row', `${height(dy)}px`), (_, dy) => {
+      view.trackHeights.set(track.id, height(dy));
+      redraw();
+    });
+  };
+  edge.ondblclick = () => { view.trackHeights.delete(track.id); redraw(); };
+  return edge;
 }
 
 const panText = (pan: number) =>
@@ -89,6 +148,8 @@ export function trackHeader(track: Track) {
         toggle('line', 'Automation', view.lanesOpen.has(track.id), lanes),
         volumeSlider(track.volume, volume => set({ volume })),
         knob(-1, 1, track.pan, `Pan: ${panText(track.pan)} (double-click to centre)`, pan => set({ pan })))),
+    resizer(track),
   );
+  dragToReorder(header, track);
   return header;
 }

@@ -4,6 +4,7 @@
 #include "Instruments.h"
 #include "MidiTools.h"
 #include "Plugins.h"
+#include "SongState.h"
 
 namespace hforge
 {
@@ -165,12 +166,58 @@ namespace
         song.edit().deleteTrack (&findTrack (song, a));
     }
 
+    // Tracks without a picked colour get theirs from their row, so give them that one
+    // for good before rows change, or moving a track would recolour the others.
+    void keepColours (Song& song)
+    {
+        for (auto track : te::getAudioTracks (song.edit()))
+            track->setColour (trackColour (*track));
+    }
+
+    // "#rrggbb"
+    juce::Colour colourFrom (const juce::String& text)
+    {
+        const auto hex = text.removeCharacters ("#");
+
+        if (hex.length() != 6 || ! hex.containsOnly ("0123456789abcdefABCDEF"))
+            fail ("Colours look like #ff8a1f");
+
+        return juce::Colour ((juce::uint32) (0xff000000 | (juce::uint32) hex.getHexValue32()));
+    }
+
+    // "index" is the row it ends up on
+    void moveTrack (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+        auto others = te::getAudioTracks (song.edit());
+        others.removeFirstMatchingValue (&track);
+        const int index = (int) num (a, "index");
+
+        if (index < 0 || index > others.size())
+            fail ("There's no row there");
+
+        keepColours (song);
+        song.edit().moveTrack (&track, index < others.size() ? te::TrackInsertPoint (*others[index], true)
+                                                             : te::TrackInsertPoint (*others.getLast(), false));
+    }
+
+    // the copy goes right below, with its sound, effects and clips
+    void duplicateTrack (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+        keepColours (song);
+
+        if (song.edit().copyTrack (&track, te::TrackInsertPoint (track, false)) == nullptr)
+            fail ("Couldn't copy the track");
+    }
+
     void setTrack (Song& song, const juce::var& a)
     {
         auto& track = findTrack (song, a);
         auto mixer = track.getVolumePlugin();
 
         if (a.hasProperty ("name"))   track.setName (a["name"].toString());
+        if (a.hasProperty ("color"))  track.setColour (colourFrom (a["color"].toString()));
         if (a.hasProperty ("mute"))   track.setMute ((bool) a["mute"]);
         if (a.hasProperty ("solo"))   track.setSolo ((bool) a["solo"]);
         if (a.hasProperty ("volume")) mixer->setVolumeDb ((float) num (a, "volume"));
@@ -865,6 +912,7 @@ namespace
     const std::map<juce::String, Command> commands
     {
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
+        { "moveTrack", { moveTrack } },     { "duplicateTrack", { duplicateTrack } },
         { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
         { "addEffect", { addTrackEffect } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
         { "moveEffect", { moveTrackEffect } },

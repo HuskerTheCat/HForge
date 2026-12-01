@@ -153,6 +153,7 @@ namespace
 
         return object ({ { "id", track.itemID.toString() },
                          { "name", track.getName() },
+                         { "color", "#" + trackColour (track).toDisplayString (false).toLowerCase() },
                          { "audio", synth == nullptr },
                          { "instrument", synth != nullptr ? instrumentOf (*synth) : juce::String() },
                          { "plugin", external != nullptr ? external->itemID.toString() : juce::String() },
@@ -166,6 +167,17 @@ namespace
                          { "automation", lines },
                          { "clips", clips } });
     }
+}
+
+juce::Colour trackColour (te::AudioTrack& track)
+{
+    static const juce::uint32 palette[] { 0xffff8a1f, 0xff9b6bf2, 0xffd6458a, 0xff9fd35c,
+                                          0xff4fc4ae, 0xff5aa0f0, 0xffe6c34a, 0xffef6a5c };
+
+    if (! track.getColour().isTransparent())
+        return track.getColour();
+
+    return juce::Colour (palette[te::getAudioTracks (track.edit).indexOf (&track) % 8]);
 }
 
 juce::var songState (const Song& song)

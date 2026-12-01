@@ -6,7 +6,7 @@ import { icon } from './icons';
 import { scrub, seek } from './playhead';
 import { addAudio, addDrums, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
-import { clipStep, pickedClips, redraw, selectClip, snapped, toggleClip, trackColor, view } from './view';
+import { clipStep, pickedClips, redraw, selectClip, snapped, toggleClip, view } from './view';
 
 // what the timeline can snap to, in beats (0 = a whole bar)
 const GRIDS: [string, number][] = [['Bar', 0], ['1/4', 1], ['1/8', 0.5], ['1/16', 0.25], ['1/32', 0.125]];
@@ -291,7 +291,7 @@ function clipBox(clip: Clip, track: Track) {
         for (const m of moving) {
           const picture = nodeOf(m.clip.id);
           picture.classList.add('dragging');    // drawn over the other rows, in the color of the row it's over
-          picture.style.setProperty('--track', trackColor(m.index + down));
+          picture.style.setProperty('--track', view.song.tracks[m.index + down].color);
           picture.style.left = `${(m.clip.start + shift(dx)) * pxPerBeat}px`;
           const to = lanes()[m.index + down];
           picture.style.transform = `translateY(${to.getBoundingClientRect().top - lanes()[m.index].getBoundingClientRect().top}px)`;
@@ -406,9 +406,12 @@ export function timeline() {
         iconButton(icon('zoomOut'), 'Zoom out (Ctrl+wheel)', () => zoomTimeline(1 / 1.5)),
         iconButton(icon('zoomIn'), 'Zoom in (Ctrl+wheel)', () => zoomTimeline(1.5))),
       ruler(width)),
-    ...view.song.tracks.flatMap((t, i) => {
-      const rows = [el('div', { className: 'line' }, trackHeader(t), lane(t, width)), ...automationRows(t, width)];
-      for (const row of rows) row.style.setProperty('--track', trackColor(i));
+    ...view.song.tracks.flatMap(t => {
+      const main = el('div', { className: 'line track-line' }, trackHeader(t), lane(t, width));
+      const height = view.trackHeights.get(t.id);
+      if (height) main.style.setProperty('--row', `${height}px`);
+      const rows = [main, ...automationRows(t, width)];
+      for (const row of rows) row.style.setProperty('--track', t.color);
       return rows;
     }),
     el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addDrums(), addAudio())),

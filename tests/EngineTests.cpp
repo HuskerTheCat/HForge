@@ -278,6 +278,32 @@ int main()
     check (juce::JSON::toString (tracks (song)) == before, "reopen gives the same song");
     check (songState (song)["markers"].size() == 2 && songState (song)["markers"][1]["name"] == "Chorus", "markers get saved");
 
+    // track tools
+    song.createNew();
+    for (auto n : { "0:19", "0:0", "0:40" })
+        run (song, "addTrack", "{\"instrument\":\"" + font + n + "\"}");
+    const auto firstTrack = q (tracks (song)[0]["id"]);
+    const auto firstColour = tracks (song)[0]["color"].toString();
+    check (firstColour.startsWith ("#") && firstColour != tracks (song)[1]["color"].toString(), "tracks get their own colours");
+    run (song, "addClip", "{\"track\":" + firstTrack + ",\"start\":0,\"length\":4}");
+    run (song, "moveTrack", "{\"track\":" + firstTrack + ",\"index\":2}");
+    check (q (tracks (song)[2]["id"]) == firstTrack && tracks (song)[2]["color"].toString() == firstColour, "move a track, it keeps its colour");
+    run (song, "moveTrack", "{\"track\":" + firstTrack + ",\"index\":0}");
+    check (q (tracks (song)[0]["id"]) == firstTrack, "move a track to the top");
+    check (throws ([&] { run (song, "moveTrack", "{\"track\":" + firstTrack + ",\"index\":3}"); }), "moving past the last row errors");
+    run (song, "undo");
+    check (q (tracks (song)[2]["id"]) == firstTrack, "undo moves it back");
+    run (song, "undo");
+    run (song, "duplicateTrack", "{\"track\":" + firstTrack + "}");
+    check (tracks (song).size() == 4 && tracks (song)[1]["instrument"] == tracks (song)[0]["instrument"]
+             && clips (song, 1).size() == 1 && tracks (song)[1]["id"] != tracks (song)[0]["id"],
+           "duplicate a track with its sound and clips, right below");
+    run (song, "undo");
+    check (tracks (song).size() == 3, "undo takes the copy away");
+    run (song, "setTrack", "{\"track\":" + firstTrack + ",\"color\":\"#123456\"}");
+    check (tracks (song)[0]["color"] == "#123456", "pick a track colour");
+    check (throws ([&] { run (song, "setTrack", "{\"track\":" + firstTrack + ",\"color\":\"blue\"}"); }), "a bad colour errors");
+
     // changing the sound, and undoing it
     song.createNew();
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");

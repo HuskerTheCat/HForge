@@ -30,12 +30,13 @@ export const view = {
   effectSearch: '',           // effects library search box
   lanesOpen: new Set<string>(),              // tracks showing automation
   extraLanes: new Map<string, string[]>(),   // lanes added but with no line drawn yet
+  trackHeights: new Map<string, number>(),   // rows dragged taller or shorter, in pixels
   playing: false,
   beat: 0,
 };
 
-export const trackColor = (index: number) =>
-  ['#ff8a1f', '#9b6bf2', '#d6458a', '#9fd35c', '#4fc4ae', '#5aa0f0', '#e6c34a', '#ef6a5c'][index % 8];
+// the colours offered in a track's menu, the engine hands out the same ones to new tracks
+export const TRACK_COLORS = ['#ff8a1f', '#9b6bf2', '#d6458a', '#9fd35c', '#4fc4ae', '#5aa0f0', '#e6c34a', '#ef6a5c'];
 
 export let redraw = () => {};
 export function onRedraw(fn: () => void) { redraw = fn; }
