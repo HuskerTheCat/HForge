@@ -8,7 +8,8 @@ import { view } from './view';
 
 function number(value: number, min: number, max: number, commit: (v: number) => void) {
   const input = el('input', { type: 'number', min, max, value: String(value) });
-  input.onchange = () => commit(Number(input.value));
+  // a cleared box would read as 0 and jump to the lowest tempo, put the old value back instead
+  input.onchange = () => input.value === '' ? input.value = String(value) : commit(Number(input.value));
   return input;
 }
 
