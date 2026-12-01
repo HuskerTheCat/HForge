@@ -61,7 +61,7 @@ function card(effect: Effect) {
       button(effect.enabled ? 'On' : 'Off', () => send('setEffect', { effect: effect.id, enabled: !effect.enabled }),
         { className: effect.enabled ? 'on' : '' }),
       title,
-      button('Γ£ò', () => send('removeEffect', { effect: effect.id }), { title: 'Remove effect' })),
+      button('╬ô┬ú├▓', () => send('removeEffect', { effect: effect.id }), { title: 'Remove effect' })),
     ...body(effect));
   return node;
 }
@@ -178,7 +178,7 @@ export function effectsLibrary() {
   }));
   const list = el('div', { id: 'library-list' }, ...families.map(f => f.node));
 
-  const search = el('input', { type: 'text', placeholder: 'Search by name or what it doesΓÇª', value: view.effectSearch });
+  const search = el('input', { type: 'text', placeholder: 'Search by name or what it does╬ô├ç┬¬', value: view.effectSearch });
   // hide things in place so the box keeps focus while you type
   const filter = () => {
     const want = view.effectSearch.trim().toLowerCase();
@@ -205,6 +205,7 @@ function rack(owner: { id: string; effects: Effect[] }) {
   return el('div', { id: 'effects' },
     ...(view.libraryOpen ? [] : [button('Open effects library', () => { view.libraryOpen = true; redraw(); },
       { className: 'library-open' })]),
+    presetBar(owner),
     chainRow(owner));
 }
 
@@ -215,6 +216,5 @@ export function effectsRack() {
 }
 
 export function masterRack() {
-    presetBar(owner),
   return rack({ id: 'master', effects: view.song.masterEffects });
 }
