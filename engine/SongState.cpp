@@ -45,7 +45,8 @@ namespace
     juce::var audioClipState (te::WaveAudioClip& clip)
     {
         const auto position = clip.getPosition();
-        const auto fileLength = clip.getSourceLength().inSeconds();
+        // a missing file has no length, dividing by it would put NaN in the state the screen reads
+        const auto fileLength = std::max (clip.getSourceLength().inSeconds(), 1e-9);
         juce::Array<juce::var> peaks;
         juce::String error;
 
