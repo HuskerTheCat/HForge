@@ -692,6 +692,24 @@ int main (int argc, char** argv)
         song.save();
         song.createNew();
         song.open (dir.getChildFile ("Fx/Fx.hforge"));
+    // a saved set of effects goes on the end of the chain with its settings
+    {
+        const auto before = effects().size();
+        run (song, "addEffectPreset", "{\"track\":" + t + ",\"effects\":[{\"type\":\"reverb\",\"settings\":{\"roomSize\":0.2}},{\"type\":\"delay\",\"settings\":{}}]}");
+        check (effects().size() == before + 2 && effects()[before]["name"] == "Reverb" && effects()[before + 1]["name"] == "Delay", "a preset adds its effects at the end");
+        auto room = effects()[before]["settings"];
+        double got = -1;
+        for (int i = 0; i < room.size(); ++i)
+            if (room[i]["id"] == "roomSize")
+                got = (double) room[i]["value"];
+        check (near (got, 0.2), "a preset sets its settings");
+        run (song, "undo");
+        check (effects().size() == before, "undo takes the whole preset off");
+        run (song, "addEffectPreset", R"({"track":"master","effects":[{"type":"delay","settings":{}}]})");
+        check (songState (song)["masterEffects"].size() == 1, "a preset can go on the master");
+        run (song, "undo");
+        check (throws ([&] { run (song, "addEffectPreset", R"({"track":"master","effects":[{"type":"nope","settings":{}}]})"); }), "a preset with an unknown effect errors");
+    }
         check (near (drive(), 0.9) && difference (hard, render ("awopen.wav")) < 0.002f, "Airwindows survives reopening");
 
         juce::String driveKey;

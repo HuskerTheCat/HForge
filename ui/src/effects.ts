@@ -2,6 +2,7 @@
 // and the library on the right. Drag from the library into the chain, or drag cards to reorder.
 import { send } from './bridge';
 import { button, el, iconButton, slider } from './dom';
+import { presetBar } from './effectPresets';
 import { isFavorite, star } from './favorites';
 import { effectIcon, icon } from './icons';
 import type { Effect, EffectSetting } from './types';
@@ -204,5 +205,6 @@ export function effectsRack() {
 }
 
 export function masterRack() {
+    presetBar(owner),
   return rack({ id: 'master', effects: view.song.masterEffects });
 }

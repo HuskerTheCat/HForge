@@ -357,6 +357,13 @@ namespace
             addEffect (findTrack (song, a), type, index);
     }
 
+    // a saved set of effects, put on the end of the chain
+    void addEffectPreset (Song& song, const juce::var& a)
+    {
+        const bool master = need (a, "track").toString() == "master";
+        addPreset (song.edit(), master ? nullptr : &findTrack (song, a), need (a, "effects"));
+    }
+
     void moveTrackEffect (Song& song, const juce::var& a)
     {
         moveEffect (findEffect (song, a), (int) num (a, "index"));
@@ -1159,7 +1166,7 @@ namespace
         { "putInFolder", { putInFolder } },
         { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
         { "record", { record } },                                                 { "stopRecording", { stopRecording } },
-        { "addEffect", { addTrackEffect } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
+        { "addEffect", { addTrackEffect } }, { "addEffectPreset", { addEffectPreset } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
         { "moveEffect", { moveTrackEffect } },
         { "openPlugin", { openPlugin } },   { "setAutomation", { setAutomation } },
         { "enableAutomation", { enableAutomation } },

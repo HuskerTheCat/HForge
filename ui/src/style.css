@@ -309,6 +309,11 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .drum-grid { position: relative; flex: none; cursor: pointer; touch-action: none; }
 .drum-row { display: flex; height: 21px; border-bottom: 1px solid var(--line); }
 .cell { position: relative; width: 28px; flex: none; border-left: 1px solid #303034; }
+.presets-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 10px; }
+.presets-bar input { width: 220px; }
+.presets-bar .saved { display: inline-flex; }
+.presets-bar .saved button:first-child { border-radius: 8px 0 0 8px; }
+.presets-bar .saved button:last-child { border-radius: 0 8px 8px 0; padding: 6px 9px; }
 .cell.shade { background: #28282b; }
 .cell.beat { border-left-color: #55555a; }
 .cell.bar { border-left-color: #8a8a90; }

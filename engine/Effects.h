@@ -43,6 +43,8 @@ namespace hforge
 
     void addEffect (te::AudioTrack&, const juce::String& type, int index);    // throws
     void addMasterEffect (te::Edit&, const juce::String& type, int index);    // on the whole song, throws
+    // saved effects go on the end of the chain, track is null for the master
+    void addPreset (te::Edit&, te::AudioTrack* track, const juce::var& effects);   // throws
     void moveEffect (te::Plugin&, int index);                                 // throws
     void setEffectValue (te::Plugin&, const juce::String& setting, float value);   // throws
 }

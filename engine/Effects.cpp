@@ -314,7 +314,7 @@ static te::Plugin& effectAt (Chain chain, int index, te::Plugin* skip)
 }
 
 // index is the spot in the chain, 0 is first
-static void addTo (te::Edit& edit, Chain chain, const juce::String& type, int index)
+static te::Plugin& addTo (te::Edit& edit, Chain chain, const juce::String& type, int index)
 {
     const int spot = chain.list.indexOf (&effectAt (chain, index, nullptr));
 
@@ -322,7 +322,7 @@ static void addTo (te::Edit& edit, Chain chain, const juce::String& type, int in
     {
         auto plugin = createPlugin (edit, type);
         chain.list.insertPlugin (plugin, spot, nullptr);
-        return;
+        return *plugin;
     }
 
     for (auto& t : effectTypes())
@@ -340,7 +340,7 @@ static void addTo (te::Edit& edit, Chain chain, const juce::String& type, int in
         for (auto& s : t.settings)
             setEffectValue (*plugin, s.id.toString(), s.start);
 
-        return;
+        return *plugin;
     }
 
     throw std::runtime_error (("Couldn't add the effect " + type).toStdString());
@@ -369,4 +369,24 @@ void moveEffect (te::Plugin& effect, int index)
     parent.moveChild (from, from < to ? to - 1 : to, &effect.edit.getUndoManager());
     effect.edit.restartPlayback();    // the engine doesn't notice a reorder by itself
 }
+}
+// Adds saved effects to the end of a track's chain, or the master's when track is null.
+// Each item is { type, settings: { settingId: value } }.
+void addPreset (te::Edit& edit, te::AudioTrack* track, const juce::var& effects)
+{
+    auto chain = track != nullptr ? chainOf (*track) : masterChain (edit);
+
+    for (auto& item : *effects.getArray())
+    {
+        int atEnd = 0;
+        for (auto plugin : chain.list)
+            if (isEffect (*plugin))
+                ++atEnd;
+
+        auto& plugin = addTo (edit, chain, item["type"].toString(), atEnd);
+
+        if (auto* settings = item["settings"].getDynamicObject())
+            for (auto& s : settings->getProperties())
+                setEffectValue (plugin, s.name.toString(), (float) s.value);
+    }
 }
