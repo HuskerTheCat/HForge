@@ -103,3 +103,42 @@ export function clipStep() {
 export function snapped(value: number, step: number) {
   return view.snap ? Math.round(value / step) * step : value;
 }
+
+// Bars follow the time signatures: a signature change starts a new run of bars of its own length.
+function signatureAt(beat: number) {
+  const { signatures } = view.song;
+  return [...signatures].reverse().find(s => s.beat <= beat + 0.001) ?? signatures[0];
+}
+
+export function barStart(beat: number) {
+  const s = signatureAt(beat);
+  return s.beat + Math.floor((beat - s.beat) / s.numerator + 0.001) * s.numerator;
+}
+
+// the first beat of the bar after the one this beat is in
+export function nextBar(beat: number) {
+  const start = barStart(beat);
+  return start + signatureAt(start).numerator;
+}
+
+// the first beat of the bar before this beat (this beat's own bar if it's partway in)
+export function prevBar(beat: number) {
+  const start = barStart(beat);
+  return start < beat - 0.001 ? start : start > 0 ? barStart(start - 0.001) : 0;
+}
+
+export function nearestBar(beat: number) {
+  const start = barStart(beat), next = nextBar(beat);
+  return beat - start < next - beat ? start : next;
+}
+
+// bars before this beat, plus one
+export function barNumber(beat: number) {
+  const { signatures } = view.song;
+  let count = 0;
+  signatures.forEach((s, i) => {
+    const end = Math.min(beat, signatures[i + 1]?.beat ?? Infinity);
+    if (end > s.beat) count += Math.floor((end - s.beat) / s.numerator + 0.001);
+  });
+  return count + 1;
+}

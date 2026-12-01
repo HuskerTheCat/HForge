@@ -5,7 +5,7 @@ import { pianoKey } from './pianoKeys';
 import { changePicked, copyPicked, duplicatePicked, paste, pickAll } from './notes';
 import { seek, stop } from './playhead';
 import { showShortcuts } from './shortcutList';
-import { clipTrack, isDrums, redraw, selectedClip, view } from './view';
+import { clipTrack, isDrums, nextBar, prevBar, redraw, selectedClip, view } from './view';
 
 // keys that only mean something while the note editor is open
 function noteShortcut(key: string, ctrl: boolean, shift: boolean) {
@@ -27,13 +27,12 @@ function noteShortcut(key: string, ctrl: boolean, shift: boolean) {
 }
 
 function songShortcut(key: string, ctrl: boolean, shift: boolean) {
-  const bar = view.song.beatsPerBar;
   if (key === ' ') return () => view.playing ? stop() : send('play');
   if (key === '?') return showShortcuts;
   if (key === 'delete' || key === 'backspace') return clipActions.remove;
   if (key === 'home') return () => seek(0);
-  if (key === 'arrowleft') return () => seek((Math.ceil(view.beat / bar - 0.001) - 1) * bar);
-  if (key === 'arrowright') return () => seek((Math.floor(view.beat / bar + 0.001) + 1) * bar);
+  if (key === 'arrowleft') return () => seek(prevBar(view.beat));
+  if (key === 'arrowright') return () => seek(nextBar(view.beat));
   if (ctrl && shift && key === 'z') return () => send('redo');
   if (ctrl && key === 'z') return () => send('undo');
   if (ctrl && key === 'y') return () => send('redo');

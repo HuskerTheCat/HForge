@@ -1217,6 +1217,160 @@ namespace
             edit.getMasterVolumePlugin()->setVolumeDb ((float) num (a, "masterVolume"));
 
         if (a.hasProperty ("metronome"))
+    // ---- tempo and time signature changes. The first of each is the song's own (setSong). ----
+    // They're found by the beat they start on.
+
+    // the loop and every clip stay on the same beats while the tempo changes under them
+    void keepBeats (te::Edit& edit, const std::function<void()>& change)
+    {
+        struct Placed { te::Clip::Ptr clip; double start, end; };
+        std::vector<Placed> placed;
+
+        for (auto track : te::getAudioTracks (edit))
+            for (auto clip : track->getClips())
+                placed.push_back ({ clip, clip->getStartBeat().inBeats(), clip->getEndBeat().inBeats() });
+
+        auto& transport = edit.getTransport();
+        const auto loop = edit.tempoSequence.toBeats (transport.getLoopRange());
+        change();
+        transport.setLoopRange (edit.tempoSequence.toTime (loop));
+
+        for (auto& p : placed)
+            p.clip->setPosition ({ { timeAt (edit, p.start), timeAt (edit, p.end) }, p.clip->getPosition().getOffset() });
+    }
+
+    bool sameBeat (double x, double y) { return std::abs (x - y) < 0.001; }
+
+    int tempoIndex (Song& song, double beat)
+    {
+        auto& sequence = song.edit().tempoSequence;
+
+        for (int i = 0; i < sequence.getNumTempos(); ++i)
+            if (sameBeat (sequence.getTempo (i)->getStartBeat().inBeats(), beat))
+                return i;
+
+        fail ("There's no tempo change there");
+        return -1;
+    }
+
+    int signatureIndex (Song& song, double beat)
+    {
+        auto& sequence = song.edit().tempoSequence;
+
+        for (int i = 0; i < sequence.getNumTimeSigs(); ++i)
+            if (sameBeat (sequence.getTimeSig (i)->getStartBeat().inBeats(), beat))
+                return i;
+
+        fail ("There's no time signature change there");
+        return -1;
+    }
+
+    bool hasTempoAt (Song& song, double beat)
+    {
+        auto& sequence = song.edit().tempoSequence;
+
+        for (int i = 0; i < sequence.getNumTempos(); ++i)
+            if (sameBeat (sequence.getTempo (i)->getStartBeat().inBeats(), beat))
+                return true;
+
+        return false;
+    }
+
+    // a new time signature has to start where a bar starts, counting bars in the signature before it
+    bool startsBar (Song& song, double beat)
+    {
+        auto& sequence = song.edit().tempoSequence;
+
+        for (int i = sequence.getNumTimeSigs() - 1; i >= 0; --i)
+        {
+            auto* sig = sequence.getTimeSig (i);
+            const double start = sig->getStartBeat().inBeats();
+
+            if (beat < start - 0.001)
+                continue;
+
+            const double bars = (beat - start) / sig->numerator.get();
+            return std::abs (bars - std::round (bars)) < 0.001;
+        }
+
+        return false;
+    }
+
+    void addTempoChange (Song& song, const juce::var& a)
+    {
+        const auto beat = num (a, "beat");
+
+        if (beat <= 0 || hasTempoAt (song, beat))
+            fail ("There's already a tempo change there");
+
+        auto& edit = song.edit();
+        keepBeats (edit, [&] { edit.tempoSequence.insertTempo (te::BeatPosition::fromBeats (beat),
+                                                              juce::jlimit (20.0, 300.0, num (a, "bpm")), 1.0f); });
+    }
+
+    // "bpm" changes its tempo, "to" moves it to another beat. The song's own tempo stays at the start.
+    void setTempoChange (Song& song, const juce::var& a)
+    {
+        auto& edit = song.edit();
+        const auto beat = num (a, "beat");
+        const int index = tempoIndex (song, beat);
+
+        keepBeats (edit, [&]
+        {
+            if (a.hasProperty ("bpm"))
+                edit.tempoSequence.getTempo (index)->setBpm (juce::jlimit (20.0, 300.0, num (a, "bpm")));
+
+            if (a.hasProperty ("to") && ! sameBeat (num (a, "to"), beat))
+            {
+                if (index == 0 || num (a, "to") <= 0 || hasTempoAt (song, num (a, "to")))
+                    fail ("That tempo can't go there");
+
+                edit.tempoSequence.moveTempoStart (index, te::BeatDuration::fromBeats (num (a, "to") - beat), false);
+            }
+        });
+    }
+
+    void removeTempoChange (Song& song, const juce::var& a)
+    {
+        const int index = tempoIndex (song, num (a, "beat"));
+
+        if (index == 0)
+            fail ("The song's own tempo can't be removed");
+
+        keepBeats (song.edit(), [&] { song.edit().tempoSequence.removeTempo (index, false); });
+    }
+
+    void addTimeSignature (Song& song, const juce::var& a)
+    {
+        const auto beat = num (a, "beat");
+
+        if (beat <= 0 || ! startsBar (song, beat))
+            fail ("A time signature has to start at the beginning of a bar");
+
+        for (int i = 0; i < song.edit().tempoSequence.getNumTimeSigs(); ++i)
+            if (sameBeat (song.edit().tempoSequence.getTimeSig (i)->getStartBeat().inBeats(), beat))
+                fail ("There's already a time signature change there");
+
+        auto sig = song.edit().tempoSequence.insertTimeSig (te::BeatPosition::fromBeats (beat));
+        sig->numerator = juce::jlimit (1, 16, (int) num (a, "numerator"));
+    }
+
+    void setTimeSignature (Song& song, const juce::var& a)
+    {
+        song.edit().tempoSequence.getTimeSig (signatureIndex (song, num (a, "beat")))->numerator
+            = juce::jlimit (1, 16, (int) num (a, "numerator"));
+    }
+
+    void removeTimeSignature (Song& song, const juce::var& a)
+    {
+        const int index = signatureIndex (song, num (a, "beat"));
+
+        if (index == 0)
+            fail ("The song's own time signature can't be removed");
+
+        song.edit().tempoSequence.removeTimeSig (index);
+    }
+
             edit.clickTrackEnabled = (bool) a["metronome"];
 
 
@@ -1291,6 +1445,8 @@ namespace
         { "play", { play, Kind::transport } },  { "stop", { stop, Kind::transport } },
         { "seek", { seek, Kind::transport } },  { "preview", { preview, Kind::transport } },
     };
+        { "addTempo", { addTempoChange } }, { "setTempo", { setTempoChange } }, { "removeTempo", { removeTempoChange } },
+        { "addTimeSig", { addTimeSignature } }, { "setTimeSig", { setTimeSignature } }, { "removeTimeSig", { removeTimeSignature } },
 }
 
 bool changesSong (const juce::String& name)

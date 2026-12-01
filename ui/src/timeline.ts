@@ -7,7 +7,7 @@ import { icon } from './icons';
 import { scrub, seek } from './playhead';
 import { addAudio, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
-import { clipStep, pickedClips, redraw, selectClip, snapped, toggleClip, view } from './view';
+import { barNumber, barStart, clipStep, nearestBar, nextBar, pickedClips, redraw, selectClip, snapped, toggleClip, view } from './view';
 
 // what the timeline can snap to, in beats (0 = a whole bar)
 const GRIDS: [string, number][] = [['Bar', 0], ['1/4', 1], ['1/8', 0.5], ['1/16', 0.25], ['1/32', 0.125]];
@@ -28,7 +28,6 @@ function beatsShown() {
 // The thin strip on top of the ruler: drag along it to set what loops.
 function loopStrip() {
   const { song, pxPerBeat } = view;
-  const bar = song.beatsPerBar;
   const removeLoop = () => send('setSong', { loopOn: false });
   const remove = el('button', { title: 'Remove the loop', onclick: removeLoop }, icon('close'));
   remove.onpointerdown = e => e.stopPropagation();
@@ -36,7 +35,7 @@ function loopStrip() {
   const region = el('div', {
     className: 'loop-region' + (song.loopOn ? ' on' : ''),
     style: `left:${song.loopStart * pxPerBeat}px;width:${(song.loopEnd - song.loopStart) * pxPerBeat}px`,
-  }, el('span', { textContent: `Loop  ${song.loopStart / bar + 1} to ${song.loopEnd / bar}` }), remove);
+  }, el('span', { textContent: `Loop  ${barNumber(song.loopStart)} to ${barNumber(song.loopEnd) - 1}` }), remove);
   const strip = el('div', { className: 'loop-strip', title: 'Drag here to set the loop, right-click to remove it' }, region,
     ...(song.loopOn ? [] : [el('em', { textContent: 'Loop: drag here to set' })]));
   strip.oncontextmenu = e => contextMenu(e, [['Remove loop', removeLoop]]);
@@ -45,7 +44,7 @@ function loopStrip() {
     if (e.button !== 0) return;
     const from = (e.clientX - strip.getBoundingClientRect().left) / pxPerBeat;
     const range = (dx: number) => [from, from + dx / pxPerBeat].sort((x, y) => x - y)
-      .map(v => Math.max(0, Math.round(v / bar) * bar));
+      .map(v => Math.max(0, nearestBar(v)));
 
     drag(e, dx => {
       const [a, b] = range(dx);
@@ -110,18 +109,79 @@ function markerStrip() {
   return strip;
 }
 
-function ruler(width: number) {
+// Tempo and time signature changes along the song. Right-click or double-click empty space to add one,
+// double-click a flag to change it, drag a tempo flag to move it. The first of each is the song's own.
+function tempoStrip() {
   const { song, pxPerBeat } = view;
-  const bar = song.beatsPerBar;
+  const strip = el('div', { className: 'tempo-strip', title: 'Double-click to add a tempo change' });
+
+  const flag = (kind: string, beat: number, text: string, first: boolean, change: (value: number) => void, remove: () => void) => {
+    const label = el('span', { textContent: text });
+    const close = el('button', { title: 'Remove it', onclick: remove }, icon('close'));
+    close.onpointerdown = e => e.stopPropagation();
+    const node = el('div', { className: `tempo-flag ${kind}`, style: `left:${beat * pxPerBeat}px` }, label, ...(first ? [] : [close]));
+    const edit = () => rename(label, text.replace(/\D*(\d+).*/, '$1'), value => {
+      const n = Number(value.replace(/\D*(\d+).*/, '$1'));
+      if (n > 0) change(n);
+      else redraw();
+    });
+    node.ondblclick = e => { e.stopPropagation(); edit(); };
+    node.oncontextmenu = e => {
+      e.stopPropagation();
+      contextMenu(e, [['Change', edit], ...(first ? [] : [['Remove', remove] as [string, () => void]])]);
+    };
+    return node;
+  };
+
+  song.tempos.forEach((t, i) => {
+    const node = flag('tempo', t.beat, `ΓÖ⌐ = ${Math.round(t.bpm)}`, i === 0,
+      bpm => send(i === 0 ? 'setSong' : 'setTempo', i === 0 ? { bpm } : { beat: t.beat, bpm }),
+      () => send('removeTempo', { beat: t.beat }));
+    if (i > 0)
+      node.onpointerdown = e => {
+        if (e.button !== 0 || (e.target as HTMLElement).closest('button, input')) return;
+        const at = (dx: number) => Math.max(1, snapped(t.beat + dx / pxPerBeat, clipStep()));
+        drag(e, dx => { node.style.left = `${at(dx) * pxPerBeat}px`; }, dx => {
+          if (Math.abs(dx) < 4) seek(t.beat);
+          else send('setTempo', { beat: t.beat, to: at(dx) });
+        });
+      };
+    strip.append(node);
+  });
+
+  song.signatures.forEach((s, i) =>
+    strip.append(flag(song.tempos.some(t => t.beat === s.beat) ? 'signature beside' : 'signature', s.beat, `${s.numerator}/4`, i === 0,
+      numerator => send(i === 0 ? 'setSong' : 'setTimeSig', i === 0 ? { beatsPerBar: numerator } : { beat: s.beat, numerator }),
+      () => send('removeTimeSig', { beat: s.beat }))));
+
+  const beatAt = (e: MouseEvent) => (e.clientX - strip.getBoundingClientRect().left) / pxPerBeat;
+  const tempoAt = (beat: number) => [...song.tempos].reverse().find(t => t.beat <= beat)?.bpm ?? song.bpm;
+  const addTempo = (beat: number) => send('addTempo', { beat, bpm: tempoAt(beat) });
+  const addSignature = (beat: number) => send('addTimeSig', { beat, numerator: 3 });
+  strip.ondblclick = e => addTempo(Math.max(1, snapped(beatAt(e), clipStep())));
+  strip.oncontextmenu = e => {
+    const beat = beatAt(e);
+    contextMenu(e, [
+      ['Add tempo change here', () => addTempo(Math.max(1, snapped(beat, clipStep())))],
+      ['Add time signature change here', () => addSignature(nearestBar(beat))],
+    ]);
+  };
+  return strip;
+}
+
+function ruler(width: number) {
+  const { pxPerBeat } = view;
   const bars = el('div', { className: 'bars', title: 'Click or drag to move the play line' });
 
-  const step = pxPerBeat * bar < 40 ? 4 : 1;
-  for (let b = 0; b * bar * pxPerBeat < width; b += step)
-    bars.append(el('span', { textContent: String(b + 1), style: `left:${b * bar * pxPerBeat}px` }));
+  for (let beat = 0, number = 1; beat * pxPerBeat < width; beat = nextBar(beat), number++) {
+    const step = (nextBar(beat) - beat) * pxPerBeat < 40 ? 4 : 1;
+    if ((number - 1) % step === 0)
+      bars.append(el('span', { textContent: String(number), style: `left:${beat * pxPerBeat}px` }));
+  }
 
   bars.append(el('div', { id: 'ruler-head' }));
   scrub(bars, x => x / view.pxPerBeat);
-  return el('div', { className: 'ruler', style: `width:${width}px` }, loopStrip(), markerStrip(), bars);
+  return el('div', { className: 'ruler', style: `width:${width}px` }, loopStrip(), markerStrip(), tempoStrip(), bars);
 }
 
 // The little note picture inside a clip, repeated for each loop.
@@ -388,20 +448,29 @@ function fadeDrag(start: PointerEvent, clip: Clip, which: 'fadeIn' | 'fadeOut') 
 }
 
 function lane(track: Track, width: number) {
-  const bar = view.song.beatsPerBar;
   // faint lines on every snap step when it's finer than a beat and still far enough apart to see
   const fine = clipStep() * view.pxPerBeat >= 6 ? Math.min(1, clipStep()) : 1;
   const node = el('div', {
     className: 'lane' + (track.frozen ? ' frozen' : ''),
-    style: `width:${width}px;background-size:${bar * view.pxPerBeat}px 100%, ${fine * view.pxPerBeat}px 100%`,
+    style: `width:${width}px;background-size:${fine * view.pxPerBeat}px 100%`,
     title: track.frozen ? 'Frozen. Unfreeze the track to edit its clips' : 'Click to move the play line, double-click to add a clip',
-  }, ...track.clips.map(c => clipBox(c, track)));
+  }, ...view.song.signatures.map((_, i) => barGrid(i)), ...track.clips.map(c => clipBox(c, track)));
 
   node.dataset.track = track.id;        // the recording block finds its lane by this
 
   const beatAt = (e: MouseEvent) => (e.clientX - node.getBoundingClientRect().left) / view.pxPerBeat;
 
   node.onpointerdown = e => {
+// a bar line behind a run of bars of one length, from this signature to the next
+function barGrid(index: number) {
+  const { signatures } = view.song;
+  const from = signatures[index].beat, to = signatures[index + 1]?.beat;
+  const px = view.pxPerBeat;
+  return el('i', { className: 'bar-grid', style: `left:${from * px}px;`
+    + (to === undefined ? 'right:0;' : `width:${(to - from) * px}px;`)
+    + `background-size:${signatures[index].numerator * px}px 100%` });
+}
+
     if (e.button !== 0) return;
     if (e.shiftKey) return boxSelect(e);
     seek(snapped(beatAt(e), clipStep()));
@@ -413,7 +482,10 @@ function lane(track: Track, width: number) {
       if (view.panel && view.panel !== 'roll') redraw();
     }
   };
-  const addHere = (e: MouseEvent) => clipActions.add(track.id, Math.floor(beatAt(e) / bar) * bar, 2 * bar);
+  const addHere = (e: MouseEvent) => {
+    const start = barStart(beatAt(e));
+    clipActions.add(track.id, start, 2 * (nextBar(start) - start));
+  };
   node.ondblclick = e => {
     if (track.audio || track.frozen) return;    // audio tracks get their clips from File > Import audio
     addHere(e);

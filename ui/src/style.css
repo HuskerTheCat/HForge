@@ -53,7 +53,7 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
 .corner.tools button { border-radius: 50%; width: 28px; height: 28px; padding: 0; }
 .corner.tools select { height: 28px; }
 
-.ruler { position: relative; height: 78px; border-bottom: 1px solid var(--line); }
+.ruler { position: relative; height: 102px; border-bottom: 1px solid var(--line); }
 .marker-strip { position: absolute; left: 0; right: 0; top: 24px; height: 28px; background: #ffffff0a; cursor: copy; }
 .loop-strip em, .marker-strip em { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); color: var(--dim);
   font-size: 11px; font-style: normal; pointer-events: none; }
@@ -82,7 +82,19 @@ button:focus:not(:focus-visible) { outline: none; }
 .loop-region button .icon, .loop-region button svg, .marker button .icon, .marker button svg { display: block; width: 14px; height: 14px; }
 .loop-region button svg { stroke-width: 2.6; }
 .loop-region button:hover { background: #0003; }
-.bars { position: absolute; left: 0; right: 0; top: 52px; bottom: 0; cursor: pointer; overflow: hidden; }
+.tempo-strip { position: absolute; left: 0; right: 0; top: 52px; height: 24px; background: #ffffff06; cursor: copy; }
+.tempo-flag { position: absolute; top: 2px; bottom: 2px; display: flex; align-items: center; gap: 2px; padding: 0 2px 0 8px;
+  border-left: 3px solid #3ea6ff; border-radius: 0 5px 5px 0; background: var(--raised); font-size: 12px; font-weight: 600;
+  white-space: nowrap; cursor: grab; }
+.tempo-flag.signature { border-left-color: #f5a524; cursor: default; }
+.tempo-flag.beside { margin-left: 84px; }
+.tempo-flag button { display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; padding: 0;
+  border: 0; background: none; color: var(--dim); }
+.tempo-flag button:hover { color: #fff; }
+.tempo-flag button .icon, .tempo-flag button svg { display: block; width: 12px; height: 12px; }
+.tempo-flag .clip-name { width: 60px; }
+.bar-grid { position: absolute; top: 0; bottom: 0; pointer-events: none; background-image: linear-gradient(90deg, #35353a 1px, transparent 1px); }
+.bars { position: absolute; left: 0; right: 0; top: 76px; bottom: 0; cursor: pointer; overflow: hidden; }
 .bars span { position: absolute; top: 6px; bottom: 0; padding-left: 5px; border-left: 1px solid var(--line); color: var(--dim); font-size: 11px; font-weight: 600; pointer-events: none; }
 #ruler-head { position: absolute; bottom: 0; width: 0; margin-left: -6px; border: 6px solid transparent; border-top: 9px solid #fff; border-bottom: 0; pointer-events: none; }
 
@@ -135,7 +147,7 @@ button:focus:not(:focus-visible) { outline: none; }
 .knob { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--raised); border: 1px solid #55555a; position: relative; cursor: ns-resize; transform: rotate(var(--turn)); touch-action: none; }
 .knob::after { content: ''; position: absolute; left: 10px; top: 2px; width: 2px; height: 8px; border-radius: 1px; background: #fff; }
 
-.lane { position: relative; height: var(--row, 70px); background-image: linear-gradient(90deg, #35353a 1px, transparent 1px), linear-gradient(90deg, #232326 1px, transparent 1px); border-bottom: 1px solid #222225; }
+.lane { position: relative; height: var(--row, 70px); background-image: linear-gradient(90deg, #232326 1px, transparent 1px); border-bottom: 1px solid #222225; }
 .clip { position: absolute; top: 1px; bottom: 2px; background: color-mix(in srgb, var(--track) 68%, #19191b); border-radius: 6px; overflow: hidden; cursor: grab; }
 .clip.selected { box-shadow: inset 0 0 0 2px #fff; }
 .clip.dragging { z-index: 5; box-shadow: 0 0 0 2px #fff, 0 8px 20px #000c; }

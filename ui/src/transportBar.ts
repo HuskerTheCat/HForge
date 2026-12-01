@@ -5,7 +5,7 @@ import { keyPicker } from './keys';
 import { meter } from './meters';
 import { seek, stop } from './playhead';
 import { volumeSlider } from './trackHeader';
-import { redraw, view } from './view';
+import { nextBar, prevBar, redraw, view } from './view';
 
 function number(value: number, min: number, max: number, commit: (v: number) => void) {
   const input = el('input', { type: 'number', min, max, value: String(value) });
@@ -31,8 +31,8 @@ export function transportBar() {
         iconButton(icon('play'), 'Play (Space)', () => send('play'), { id: 'play' }),
         iconButton(icon('stop'), 'Stop (Space)', stop),
         iconButton(icon('start'), 'Back to start (Home)', () => seek(0)),
-        iconButton(icon('back'), 'Back a bar (←)', () => seek((Math.ceil(view.beat / bar - 0.001) - 1) * bar)),
-        iconButton(icon('forward'), 'Forward a bar (→)', () => seek((Math.floor(view.beat / bar + 0.001) + 1) * bar))),
+        iconButton(icon('back'), 'Back a bar (←)', () => seek(prevBar(view.beat))),
+        iconButton(icon('forward'), 'Forward a bar (→)', () => seek(nextBar(view.beat)))),
       iconButton(icon('loop'), 'Loop', () => set({ loopOn: !song.loopOn }), { className: song.loopOn ? 'on' : '' }),
       keyPicker(),
       el('label', {}, number(Math.round(song.bpm), 20, 300, bpm => set({ bpm })), 'bpm'),

@@ -255,6 +255,18 @@ juce::var songState (const Song& song)
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
                      { "beatsPerBar", edit.tempoSequence.getTimeSig (0)->numerator.get() },
                      { "masterVolume", edit.getMasterVolumePlugin()->getVolumeDb() },
+    // every tempo and time signature, the first of each is the song's starting one
+    juce::Array<juce::var> tempos, signatures;
+    auto& sequence = edit.tempoSequence;
+
+    for (int i = 0; i < sequence.getNumTempos(); ++i)
+        tempos.add (object ({ { "beat", sequence.getTempo (i)->getStartBeat().inBeats() },
+                              { "bpm", sequence.getTempo (i)->getBpm() } }));
+
+    for (int i = 0; i < sequence.getNumTimeSigs(); ++i)
+        signatures.add (object ({ { "beat", sequence.getTimeSig (i)->getStartBeat().inBeats() },
+                                  { "numerator", sequence.getTimeSig (i)->numerator.get() } }));
+
                      { "metronome", edit.clickTrackEnabled.get() },
                      { "masterEffects", masterEffects },
                      { "loopOn", edit.getTransport().looping.get() },
@@ -264,6 +276,8 @@ juce::var songState (const Song& song)
                      { "folders", folders },
                      { "instruments", sounds },
                      { "instrumentError", instrumentProblems() + sampleProblems() },
+                     { "tempos", tempos },
+                     { "signatures", signatures },
                      { "effectTypes", effects },
                      { "tracks", tracks } });
 }

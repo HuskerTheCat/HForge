@@ -48,7 +48,10 @@ export interface Loop { id: string; name: string; group: string; bpm: number }
 
 export interface SongState {
   name: string; unsaved: boolean; saved: boolean; canUndo: boolean; canRedo: boolean;
-  bpm: number; beatsPerBar: number; masterVolume: number; masterEffects: Effect[]; metronome: boolean;
+  bpm: number; beatsPerBar: number;
+  tempos: { beat: number; bpm: number }[];             // the first one is the song's own
+  signatures: { beat: number; numerator: number }[];   // so is the first of these
+  masterVolume: number; masterEffects: Effect[]; metronome: boolean;
   countIn: number;            // bars of clicks before a recording starts, 0 to 2
   loopOn: boolean; loopStart: number; loopEnd: number;
   markers: { beat: number; name: string }[];

@@ -443,6 +443,38 @@ int main (int argc, char** argv)
         run (song, "addTrack", "{\"instrument\":\"" + id + "\"}");
         const auto tr = q (tracks (song)[0]["id"]);
         run (song, "addClip", "{\"track\":" + tr + ",\"start\":0,\"length\":4}");
+    // tempo and time signature changes
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":16,\"length\":8}");
+    auto state = [&] { return songState (song); };
+    check (state()["tempos"].size() == 1 && state()["signatures"].size() == 1, "a song starts with one tempo and one time signature");
+    run (song, "setSong", "{\"loopOn\":true,\"loopStart\":16,\"loopEnd\":24}");
+    run (song, "addTempo", "{\"beat\":8,\"bpm\":90}");
+    check (state()["tempos"].size() == 2 && near (state()["tempos"][1]["beat"], 8) && near (state()["tempos"][1]["bpm"], 90),
+           "add a tempo change");
+    check (near (clips (song, 0)[0]["start"], 16) && near (clips (song, 0)[0]["length"], 8), "clips stay on their beats");
+    check (near (state()["loopStart"], 16) && near (state()["loopEnd"], 24), "and so does the loop");
+    run (song, "setTempo", "{\"beat\":8,\"bpm\":150,\"to\":12}");
+    check (near (state()["tempos"][1]["beat"], 12) && near (state()["tempos"][1]["bpm"], 150), "change and move a tempo change");
+    check (throws ([&] { run (song, "addTempo", "{\"beat\":12,\"bpm\":100}"); }), "two tempo changes on one beat error");
+    check (throws ([&] { run (song, "removeTempo", "{\"beat\":0}"); }), "the song's own tempo can't be removed");
+    run (song, "removeTempo", "{\"beat\":12}");
+    check (state()["tempos"].size() == 1, "remove a tempo change");
+    run (song, "undo");
+    check (state()["tempos"].size() == 2, "undo brings it back");
+    run (song, "addTimeSig", "{\"beat\":8,\"numerator\":3}");
+    check (state()["signatures"].size() == 2 && (int) state()["signatures"][1]["numerator"] == 3, "add a time signature change");
+    check (throws ([&] { run (song, "addTimeSig", "{\"beat\":9,\"numerator\":5}"); }), "it has to start on a bar");
+    check (throws ([&] { run (song, "addTimeSig", "{\"beat\":10,\"numerator\":5}"); }), "a bar of the one before it, not of the song");
+    run (song, "addTimeSig", "{\"beat\":14,\"numerator\":4}");
+    check (state()["signatures"].size() == 3, "bars are counted in the signature before");
+    run (song, "setTimeSig", "{\"beat\":14,\"numerator\":6}");
+    check ((int) state()["signatures"][2]["numerator"] == 6, "change a time signature");
+    run (song, "removeTimeSig", "{\"beat\":14}");
+    check (state()["signatures"].size() == 2 && throws ([&] { run (song, "removeTimeSig", "{\"beat\":0}"); }),
+           "remove one, but not the first");
+
         run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
                + ",\"notes\":[{\"pitch\":38,\"start\":0,\"length\":2,\"velocity\":110},"
                  "{\"pitch\":60,\"start\":2,\"length\":2,\"velocity\":110}]}");
