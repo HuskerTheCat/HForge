@@ -26,6 +26,7 @@ private:
     void sendSongs();       // every song in the songs folder, newest first
     void showAudioSettings();
     void timerCallback() override;
+    void autosave();
 
     std::optional<juce::WebBrowserComponent::Resource> resource (const juce::String& path);
     juce::WebBrowserComponent::Options browserOptions();
@@ -34,4 +35,5 @@ private:
     hforge::Song song { *engine };
     juce::WebBrowserComponent browser;
     std::unique_ptr<juce::FileChooser> chooser;
+    juce::uint32 lastAutosave = juce::Time::getMillisecondCounter();
 };

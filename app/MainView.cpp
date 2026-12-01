@@ -123,6 +123,25 @@ void MainView::sendSongs()
 void MainView::timerCallback()
 {
     browser.emitEventIfBrowserIsVisible ("transport", hforge::transportState (song));
+    autosave();
+}
+
+// Saved songs save themselves about once a minute when something changed.
+// A song that was never saved has no file yet, it waits for Save.
+void MainView::autosave()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+
+    if (now - lastAutosave < 60000)
+        return;
+
+    lastAutosave = now;
+
+    if (song.hasUnsavedChanges() && song.file() != juce::File())
+    {
+        juce::Logger::writeToLog ("Autosaving " + song.file().getFullPathName());
+        attempt ([this] { song.save(); });
+    }
 }
 
 void MainView::handle (const juce::String& command, const juce::var& args)
@@ -173,14 +192,22 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "importMidi")
         return chooseFile ("Import MIDI", "*.mid;*.midi", false, [this] (juce::File f) { song.importMidi (f); });
 
-    // args say which track and where, the picked file gets added to them
+    // args say which track and where, the picked file gets added to them.
+    // The sound gets copied next to the song, so a song that was never saved gets saved first.
     if (command == "importAudio")
-        return chooseFile ("Import audio", "*.wav;*.mp3", false, [this, args] (juce::File f)
+    {
+        auto pick = [this, args]
         {
-            auto withFile = args.clone();
-            withFile.getDynamicObject()->setProperty ("file", f.getFullPathName());
-            hforge::runCommand (song, "importAudio", withFile);
-        });
+            chooseFile ("Import audio", "*.wav;*.mp3", false, [this, args] (juce::File f)
+            {
+                auto withFile = args.clone();
+                withFile.getDynamicObject()->setProperty ("file", f.getFullPathName());
+                hforge::runCommand (song, "importAudio", withFile);
+            });
+        };
+
+        return song.file() == juce::File() ? save (pick) : pick();
+    }
 
     if (command == "exportWav")
         return chooseFile ("Export WAV", "*.wav", true,
@@ -213,8 +240,9 @@ void MainView::chooseFile (const juce::String& title, const juce::String& patter
     chooser = std::make_unique<juce::FileChooser> (title, folder, pattern);
     chooser->launchAsync (flags, [this, use] (const juce::FileChooser& c)
     {
+        // run it once this dialog is finished with, so `use` can open another one
         if (const auto file = c.getResult(); file != juce::File())
-            attempt ([&] { use (file); });
+            juce::MessageManager::callAsync ([this, use, file] { attempt ([&] { use (file); }); });
     });
 }
 
