@@ -1,7 +1,7 @@
 import { chordsPanel } from './chords';
 import { button, drag, el, iconButton } from './dom';
 import { drumGrid } from './drumGrid';
-import { effectsRack } from './effects';
+import { effectsRack, masterRack } from './effects';
 import { icon } from './icons';
 import { instrumentPicker } from './instrumentPicker';
 import { pianoRoll } from './pianoRoll';
@@ -13,13 +13,20 @@ function roll() {
   return isDrums(clipTrack()) ? drumGrid(clip) : pianoRoll(clip);
 }
 
-const content = { instrument: instrumentPicker, chords: chordsPanel, effects: effectsRack, roll };
+const content = { instrument: instrumentPicker, chords: chordsPanel, effects: effectsRack, roll, master: masterRack };
+
+// which tab is really showing: an audio track has no instrument, notes or chords, only effects
+export function activeTab(shown: Exclude<Panel, ''>): Exclude<Panel, ''> {
+  if (shown === 'master') return shown;
+  const track = shown === 'roll' ? clipTrack() : selectedTrack();
+  return track?.audio ? 'effects' : shown;
+}
 
 export function panel(shown: Exclude<Panel, ''>) {
   const track = view.panel === 'roll' ? clipTrack() : selectedTrack();
-  // an audio track has no instrument, notes or chords, only effects
   const audio = !!track?.audio;
-  const active = audio ? 'effects' : shown;
+  const master = shown === 'master';
+  const active = activeTab(shown);
 
   const tab = (id: Panel, label: string) =>
     button(label, () => { view.panel = id; redraw(); }, { className: active === id ? 'tab on' : 'tab' });
@@ -39,12 +46,12 @@ export function panel(shown: Exclude<Panel, ''>) {
   node.append(grip,
     el('nav', {},
       iconButton(icon('close'), 'Close', () => { view.panel = ''; redraw(); }),
-      el('strong', { textContent: track?.name ?? '' }),
-      ...(audio ? [] : [
+      el('strong', { textContent: master ? 'Master effects (the whole song)' : track?.name ?? '' }),
+      ...(audio || master ? [] : [
         tab('instrument', 'Instrument'),
         tab('chords', 'Chords'),
         tab('roll', isDrums(clipTrack()) ? 'Drum Grid' : 'Piano Roll')]),
-      tab('effects', 'Effects'),
+      ...(master ? [] : [tab('effects', 'Effects')]),
       el('span', {})),
     content[active]());
   return node;

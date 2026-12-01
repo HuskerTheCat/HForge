@@ -256,6 +256,10 @@ void applyAllSettings (te::Edit& edit)
         for (auto plugin : track->pluginList)
             if (effectTypeOf (*plugin) != nullptr)
                 applySettings (*plugin);
+
+    for (auto plugin : edit.getMasterPluginList())
+        if (effectTypeOf (*plugin) != nullptr)
+            applySettings (*plugin);
 }
 
 juce::String knobName (te::AutomatableParameter& p)
@@ -284,30 +288,40 @@ void setEffectValue (te::Plugin& plugin, const juce::String& setting, float valu
     throw std::runtime_error (("No setting called " + setting).toStdString());
 }
 
-// the effect at this spot in the chain, or the track's volume when the spot is the end.
+// A chain of effects ends at a volume: the track's own, or the master's
+struct Chain
+{
+    te::PluginList& list;
+    te::Plugin& volume;
+};
+
+static Chain chainOf (te::AudioTrack& track) { return { track.pluginList, *track.getVolumePlugin() }; }
+static Chain masterChain (te::Edit& edit)    { return { edit.getMasterPluginList(), *edit.getMasterVolumePlugin() }; }
+
+// the effect at this spot in the chain, or the volume when the spot is the end.
 // skip leaves out an effect that's being moved
-static te::Plugin& effectAt (te::AudioTrack& track, int index, te::Plugin* skip)
+static te::Plugin& effectAt (Chain chain, int index, te::Plugin* skip)
 {
     juce::Array<te::Plugin*> effects;
-    for (auto plugin : track.pluginList)
+    for (auto plugin : chain.list)
         if (plugin != skip && isEffect (*plugin))
             effects.add (plugin);
 
     if (index < 0 || index > effects.size())
         throw std::runtime_error ("There's no spot " + std::to_string (index) + " in the effects");
 
-    return index < effects.size() ? *effects[index] : *track.getVolumePlugin();
+    return index < effects.size() ? *effects[index] : chain.volume;
 }
 
 // index is the spot in the chain, 0 is first
-void addEffect (te::AudioTrack& track, const juce::String& type, int index)
+static void addTo (te::Edit& edit, Chain chain, const juce::String& type, int index)
 {
-    const int spot = track.pluginList.indexOf (&effectAt (track, index, nullptr));
+    const int spot = chain.list.indexOf (&effectAt (chain, index, nullptr));
 
     if (isPluginId (type))
     {
-        auto plugin = createPlugin (track.edit, type);
-        track.pluginList.insertPlugin (plugin, spot, nullptr);
+        auto plugin = createPlugin (edit, type);
+        chain.list.insertPlugin (plugin, spot, nullptr);
         return;
     }
 
@@ -316,12 +330,12 @@ void addEffect (te::AudioTrack& track, const juce::String& type, int index)
         if (t.type != type)
             continue;
 
-        auto plugin = track.edit.getPluginCache().createNewPlugin (t.type, {});
+        auto plugin = edit.getPluginCache().createNewPlugin (t.type, {});
 
         if (plugin == nullptr)
             break;
 
-        track.pluginList.insertPlugin (plugin, spot, nullptr);
+        chain.list.insertPlugin (plugin, spot, nullptr);
 
         for (auto& s : t.settings)
             setEffectValue (*plugin, s.id.toString(), s.start);
@@ -332,18 +346,27 @@ void addEffect (te::AudioTrack& track, const juce::String& type, int index)
     throw std::runtime_error (("Couldn't add the effect " + type).toStdString());
 }
 
+void addEffect (te::AudioTrack& track, const juce::String& type, int index)
+{
+    addTo (track.edit, chainOf (track), type, index);
+}
+
+void addMasterEffect (te::Edit& edit, const juce::String& type, int index)
+{
+    addTo (edit, masterChain (edit), type, index);
+}
+
 // index is where it ends up in the chain, 0 is first
 void moveEffect (te::Plugin& effect, int index)
 {
     auto track = dynamic_cast<te::AudioTrack*> (effect.getOwnerTrack());
-    if (track == nullptr)
-        throw std::runtime_error ("That effect isn't on a track");
+    auto chain = track != nullptr ? chainOf (*track) : masterChain (effect.edit);
 
-    auto& before = effectAt (*track, index, &effect);
+    auto& before = effectAt (chain, index, &effect);
     auto parent = effect.state.getParent();
     const int from = parent.indexOf (effect.state);
     const int to = parent.indexOf (before.state);
-    parent.moveChild (from, from < to ? to - 1 : to, &track->edit.getUndoManager());
-    track->edit.restartPlayback();    // the engine doesn't notice a reorder by itself
+    parent.moveChild (from, from < to ? to - 1 : to, &effect.edit.getUndoManager());
+    effect.edit.restartPlayback();    // the engine doesn't notice a reorder by itself
 }
 }

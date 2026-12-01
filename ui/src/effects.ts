@@ -3,7 +3,7 @@
 import { send } from './bridge';
 import { button, el, iconButton, slider } from './dom';
 import { effectIcon, icon } from './icons';
-import type { Effect, EffectSetting, Track } from './types';
+import type { Effect, EffectSetting } from './types';
 import { redraw, selectedTrack, view } from './view';
 
 function readable(v: number, format: string) {
@@ -61,7 +61,8 @@ function dropIndex(chain: HTMLElement, x: number) {
   return at === -1 ? cards.length : at;
 }
 
-function chainRow(track: Track) {
+// a track, or the master (id "master") which has the effects for the whole song
+function chainRow(track: { id: string; effects: Effect[] }) {
   const end = el('div', { className: 'drop-here', textContent: 'Drag an effect here' });
   const chain = el('div', { className: 'chain' }, ...track.effects.map(card), end);
 
@@ -187,11 +188,19 @@ export function effectsLibrary() {
     search, chips, list);
 }
 
-export function effectsRack() {
-  const track = selectedTrack();
-  if (!track) return el('p', { textContent: 'Pick a track first.' });
+function rack(owner: { id: string; effects: Effect[] }) {
   return el('div', { id: 'effects' },
     ...(view.libraryOpen ? [] : [button('Open effects library', () => { view.libraryOpen = true; redraw(); },
       { className: 'library-open' })]),
-    chainRow(track));
+    chainRow(owner));
+}
+
+export function effectsRack() {
+  const track = selectedTrack();
+  if (!track) return el('p', { textContent: 'Pick a track first.' });
+  return rack(track);
+}
+
+export function masterRack() {
+  return rack({ id: 'master', effects: view.song.masterEffects });
 }

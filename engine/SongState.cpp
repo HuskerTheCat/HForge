@@ -195,6 +195,12 @@ juce::var songState (const Song& song)
     for (auto track : te::getAudioTracks (edit))
         tracks.add (trackState (*track));
 
+    juce::Array<juce::var> masterEffects;
+
+    for (auto plugin : edit.getMasterPluginList())
+        if (isEffect (*plugin))
+            masterEffects.add (effectState (*plugin));
+
     for (auto& i : instruments())
         sounds.add (object ({ { "id", i.id }, { "name", i.name }, { "font", i.font },
                               { "bank", i.bank }, { "number", i.number } }));
@@ -234,6 +240,7 @@ juce::var songState (const Song& song)
                      { "beatsPerBar", edit.tempoSequence.getTimeSig (0)->numerator.get() },
                      { "masterVolume", edit.getMasterVolumePlugin()->getVolumeDb() },
                      { "metronome", edit.clickTrackEnabled.get() },
+                     { "masterEffects", masterEffects },
                      { "loopOn", edit.getTransport().looping.get() },
                      { "loopStart", loop.getStart().inBeats() },
                      { "loopEnd", loop.getEnd().inBeats() },

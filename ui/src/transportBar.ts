@@ -5,7 +5,7 @@ import { keyPicker } from './keys';
 import { meter } from './meters';
 import { seek, stop } from './playhead';
 import { volumeSlider } from './trackHeader';
-import { view } from './view';
+import { redraw, view } from './view';
 
 function number(value: number, min: number, max: number, commit: (v: number) => void) {
   const input = el('input', { type: 'number', min, max, value: String(value) });
@@ -22,7 +22,9 @@ export function transportBar() {
   return el('footer', {},
     el('label', { className: 'master' }, 'Master',
       volumeSlider(song.masterVolume, masterVolume => set({ masterVolume }), 'Master volume'),
-      meter('master')),
+      meter('master'),
+      button('Fx', () => { view.panel = view.panel === 'master' ? '' : 'master'; redraw(); },
+        { title: 'Effects on the whole song', className: view.panel === 'master' ? 'on' : '' })),
     el('div', { className: 'transport' },
       el('span', { id: 'clock', textContent: '00:00.0' }),
       el('div', { className: 'group' },

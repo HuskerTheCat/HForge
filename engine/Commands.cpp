@@ -318,7 +318,14 @@ namespace
 
     void addTrackEffect (Song& song, const juce::var& a)
     {
-        addEffect (findTrack (song, a), need (a, "type").toString(), (int) num (a, "index"));
+        const auto type = need (a, "type").toString();
+        const int index = (int) num (a, "index");
+
+        // "master" is the whole song's chain
+        if (need (a, "track").toString() == "master")
+            addMasterEffect (song.edit(), type, index);
+        else
+            addEffect (findTrack (song, a), type, index);
     }
 
     void moveTrackEffect (Song& song, const juce::var& a)
@@ -336,6 +343,10 @@ namespace
         auto& effect = findEffect (song, a);
 
         if (a.hasProperty ("setting") && effectTypeOf (effect) == nullptr) fail ("Use the plugin's own window");
+        for (auto plugin : song.edit().getMasterPluginList())
+            if (plugin->itemID.toString() == id && isEffect (*plugin))
+                return *plugin;
+
         if (a.hasProperty ("setting")) setEffectValue (effect, a["setting"].toString(), (float) num (a, "value"));
         if (a.hasProperty ("enabled")) effect.setEnabled ((bool) a["enabled"]);
     }
@@ -374,6 +385,10 @@ namespace
     // ---- clips ----
     void addClip (Song& song, const juce::var& a)
     {
+        for (auto plugin : song.edit().getMasterPluginList())
+            if (plugin->itemID.toString() == id)
+                return plugin->showWindowExplicitly();
+
         auto& track = findTrack (song, a);
 
         if (! playsNotes (track))

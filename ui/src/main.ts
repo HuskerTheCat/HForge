@@ -4,7 +4,7 @@ import { el } from './dom';
 import { effectsLibrary } from './effects';
 import { home } from './home';
 import { drawMeters } from './meters';
-import { panel } from './panel';
+import { activeTab, panel } from './panel';
 import { homeScroll } from './pianoRoll';
 import { drawPlayhead, follow } from './playhead';
 import { sideRail } from './sideRail';
@@ -43,7 +43,8 @@ function draw() {
 
   const middle = el('div', { id: 'middle' }, timeline(), sideRail());
   const workspace = el('div', { id: 'workspace' }, middle, ...(view.panel ? [panel(view.panel)] : []));
-  const library = view.panel === 'effects' && view.libraryOpen ? [effectsLibrary()] : [];
+  const shown = view.panel && activeTab(view.panel);
+  const library = (shown === 'effects' || shown === 'master') && view.libraryOpen ? [effectsLibrary()] : [];
   root.replaceChildren(topBar(), el('div', { id: 'body' }, workspace, ...library), transportBar());
   for (const warning of [view.song.audioError, view.song.instrumentError])
     if (warning) root.prepend(el('div', { className: 'warning', textContent: warning }));

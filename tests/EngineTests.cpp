@@ -574,6 +574,29 @@ int main()
         song.createNew();
         song.open (dir.getChildFile ("Fx/Fx.hforge"));
         check (near (drive(), 0.9) && difference (hard, render ("awopen.wav")) < 0.002f, "Airwindows survives reopening");
+    // effects on the whole song
+    {
+        auto master = [&] { return songState (song)["masterEffects"]; };
+        const auto dry = render ("dry.wav");
+        run (song, "addEffect", R"({"track":"master","type":"reverb","index":0})");
+        run (song, "addEffect", R"({"track":"master","type":"delay","index":1})");
+        check (master().size() == 2 && master()[0]["name"] == "Reverb" && master()[1]["name"] == "Delay", "add master effects");
+        check (difference (dry, render ("wet.wav")) > 0.01f, "master effects change the sound");
+
+        run (song, "moveEffect", "{\"effect\":" + q (master()[1]["id"]) + ",\"index\":0}");
+        check (master()[0]["name"] == "Delay", "move a master effect");
+        run (song, "setEffect", "{\"effect\":" + q (master()[0]["id"]) + ",\"enabled\":false}");
+        check (! (bool) master()[0]["enabled"], "turn a master effect off");
+        run (song, "undo");
+        run (song, "undo");
+        check (master()[0]["name"] == "Reverb", "undo the move");
+
+        run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
+        run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
+        check (master().size() == 0 && difference (dry, render ("dry2.wav")) < 0.002f, "remove master effects");
+        check (throws ([&] { run (song, "addEffect", R"({"track":"master","type":"reverb","index":3})"); }), "no master spot 3");
+    }
+
 
         juce::String driveKey;
         for (int i = 0; i < tracks (song)[0]["knobs"].size(); ++i)
