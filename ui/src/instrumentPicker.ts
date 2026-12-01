@@ -1,5 +1,6 @@
 import { preview, send } from './bridge';
 import { button, el } from './dom';
+import { isFavorite, star } from './favorites';
 import { instrumentIcon } from './icons';
 import { octaveLabel } from './pianoKeys';
 import type { Instrument } from './types';
@@ -11,7 +12,7 @@ const FAMILIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Str
   'Woodwind', 'Woodwind', 'Synth', 'Synth', 'Synth', 'World', 'Drums', 'Sound effects'];
 
 // the order the categories show on the left
-const CATEGORIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Brass', 'Woodwind', 'Synth',
+const CATEGORIES = ['Favorites', 'Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Brass', 'Woodwind', 'Synth',
   'World', 'Drums', 'Sound effects', 'More variations', 'My samples', 'VST3 plugins'];
 
 // single instrument files don't follow the General MIDI order, so say what they are
@@ -38,7 +39,10 @@ export function instrumentPicker() {
     fonts.size > 1 && fonts.has(i.font) ? el('small', { textContent: i.font.replace(/\.sf2$/i, '') }) : '';
 
   const groups = new Map<string, Instrument[]>(CATEGORIES.map(name => [name, []]));
-  for (const i of view.song.instruments) groups.get(family(i))!.push(i);
+  for (const i of view.song.instruments) {
+    groups.get(family(i))!.push(i);
+    if (isFavorite(i.id)) groups.get('Favorites')!.push(i);
+  }
   for (const [name, items] of groups) if (items.length === 0) groups.delete(name);
 
   // open on the picked category, else the one the track's sound is in
@@ -47,7 +51,7 @@ export function instrumentPicker() {
 
   const categories = el('div', { id: 'instrument-categories', className: 'categories' }, ...[...groups.keys()].map(name =>
     el('button', { onclick: () => { view.family = name; view.search = ''; redraw(); }, className: name === open ? 'on' : '' },
-      instrumentIcon(name), name)));
+      name === 'Favorites' ? el('span', { className: 'icon', textContent: 'Γÿà' }) : instrumentIcon(name), name)));
 
   const list = el('div', { id: 'instrument-list' }, ...[...groups].map(([name, items]) =>
     el('div', { className: 'family' }, el('h4', { textContent: name }),
@@ -57,7 +61,7 @@ export function instrumentPicker() {
           send('setTrack', { track: track.id, instrument: i.id });
           preview(track.id, i.bank === 128 ? [36, 42] : [60, 64, 67]);
         },
-      }, i.name, fontTag(i)))))));
+      }, i.name, fontTag(i), star(i.id)))))));
 
   const picker = el('div', { className: 'picker' });
   const search = el('input', { type: 'text', placeholder: 'Search all sounds…', value: view.search });
@@ -73,7 +77,8 @@ export function instrumentPicker() {
         b.hidden = want !== '' && !whole && !b.textContent!.toLowerCase().includes(want);
         any ||= !b.hidden;
       }
-      family.hidden = want === '' ? name !== open : !any;
+      // a favorite is already listed in its own category, so a search skips the Favorites copy
+      family.hidden = want === '' ? name !== open : !any || name === 'Favorites';
     }
   };
   search.oninput = () => { view.search = search.value; filter(); };

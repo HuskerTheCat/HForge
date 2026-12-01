@@ -2,6 +2,7 @@
 // and the library on the right. Drag from the library into the chain, or drag cards to reorder.
 import { send } from './bridge';
 import { button, el, iconButton, slider } from './dom';
+import { isFavorite, star } from './favorites';
 import { effectIcon, icon } from './icons';
 import type { Effect, EffectSetting } from './types';
 import { redraw, selectedTrack, view } from './view';
@@ -144,7 +145,7 @@ function blurbFor(name: string, isPlugin: boolean) {
 // The right side of the screen, top bar to transport bar. Built in main.ts next to the editor.
 export function effectsLibrary() {
   const types = view.song.effectTypes;
-  const groups = [...new Set(types.map(t => t.group))];
+  const groups = ['Favorites', ...new Set(types.map(t => t.group))];
   const category = groups.includes(view.effectCategory) ? view.effectCategory : '';
 
   const chips = el('div', { className: 'chips' }, ...['All', ...groups].map(name =>
@@ -154,11 +155,12 @@ export function effectsLibrary() {
   const families = groups.map(group => ({
     group,
     node: el('div', { className: 'family' }, el('h4', { textContent: group }),
-      ...types.filter(t => t.group === group).map(t => {
+      ...types.filter(t => group === 'Favorites' ? isFavorite(t.type) : t.group === group).map(t => {
         const plugin = t.group === 'VST3 plugins';
         const item = el('div', { className: 'library-item', draggable: true },
           el('span', { className: 'tile' }, iconFor(t.name, plugin)),
-          el('div', {}, el('b', { textContent: t.name }), el('small', { textContent: blurbFor(t.name, plugin) })));
+          el('div', {}, el('b', { textContent: t.name }), el('small', { textContent: blurbFor(t.name, plugin) })),
+          star(t.type));
         item.ondragstart = e => e.dataTransfer!.setData('text/plain', `add:${t.type}`);
         return item;
       })),
