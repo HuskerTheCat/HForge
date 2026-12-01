@@ -28,12 +28,17 @@ function beatsShown() {
 function loopStrip() {
   const { song, pxPerBeat } = view;
   const bar = song.beatsPerBar;
+  const removeLoop = () => send('setSong', { loopOn: false });
+  const remove = el('button', { textContent: '×', title: 'Remove the loop', onclick: removeLoop });
+  remove.onpointerdown = e => e.stopPropagation();
+  // only shown while looping, so turning the loop off is how it goes away
   const region = el('div', {
     className: 'loop-region' + (song.loopOn ? ' on' : ''),
     style: `left:${song.loopStart * pxPerBeat}px;width:${(song.loopEnd - song.loopStart) * pxPerBeat}px`,
-  });
-  const strip = el('div', { className: 'loop-strip', title: 'Drag here to set the loop' }, region,
-    ...(song.loopEnd > song.loopStart ? [] : [el('em', { textContent: 'Loop: drag here to set' })]));
+  }, remove);
+  const strip = el('div', { className: 'loop-strip', title: 'Drag here to set the loop, right-click to remove it' }, region,
+    ...(song.loopOn ? [] : [el('em', { textContent: 'Loop: drag here to set' })]));
+  strip.oncontextmenu = e => contextMenu(e, [['Remove loop', removeLoop]]);
 
   strip.onpointerdown = e => {
     if (e.button !== 0) return;
