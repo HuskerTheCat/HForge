@@ -211,6 +211,8 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return changeSongFolders ([&] (SongFolders& f) { f.remove (args["name"].toString()); });
     if (command == "moveSong")
         return changeSongFolders ([&] (SongFolders& f) { f.move (juce::File (args["path"].toString()), args["folder"].toString()); });
+    if (command == "exportSong")
+        return exportSong (juce::File (args["path"].toString()), args["name"].toString(), args["format"].toString());
     if (command == "openSong")
         return ifSafeToDiscard ([this, path = args["path"].toString()] { song.open (juce::File (path)); });
     if (command == "audioSettings")  return showAudioSettings();
@@ -245,7 +247,11 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "open")
         return ifSafeToDiscard ([this]
         {
-            chooseFile ("Open song", "*.hforge", false, [this] (juce::File f) { song.open (f); });
+            chooseFile ("Open song", "*.hforge", false, [this] (juce::File f)
+            {
+                song.open (f);
+                browser.emitEventIfBrowserIsVisible ("opened", juce::var());
+            });
         });
 
     if (command == "saveAs")
@@ -296,7 +302,29 @@ void MainView::handle (const juce::String& command, const juce::var& args)
 }
 
 void MainView::chooseFile (const juce::String& title, const juce::String& pattern, bool saving,
-                           std::function<void (juce::File)> use)
+                           std::function<void (juce::File)> use, const juce::String& suggestedName)
+// Renders a song from the picker without opening it in the editor. A second Song is loaded just for
+// the render, then dropped.
+void MainView::exportSong (const juce::File& file, const juce::String& name, const juce::String& format)
+{
+    if (format != "wav" && format != "flac" && format != "mp3")
+        throw std::runtime_error (("Can't export as " + format).toStdString());
+
+    chooseFile ("Export " + format.toUpperCase(), "*." + format, true, [this, file, format] (juce::File f)
+    {
+        hforge::Song other (*engine);
+        other.open (file);
+        const auto target = f.withFileExtension (format);
+
+        if (format == "wav")
+            other.exportWav (target);
+        else if (format == "flac")
+            other.exportFlac (target);
+        else
+            other.exportMp3 (target);
+    }, name + "." + format);
+}
+
 {
     using Flags = juce::FileBrowserComponent;
     const int flags = Flags::canSelectFiles
@@ -308,7 +336,7 @@ void MainView::chooseFile (const juce::String& title, const juce::String& patter
         songsFolder().createDirectory();
 
     const auto folder = songFile ? songsFolder() : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
-    chooser = std::make_unique<juce::FileChooser> (title, folder, pattern);
+    chooser = std::make_unique<juce::FileChooser> (title, suggestedName.isEmpty() ? folder : folder.getChildFile (suggestedName), pattern);
     chooser->launchAsync (flags, [this, use] (const juce::FileChooser& c)
     {
         // run it once this dialog is finished with, so `use` can open another one

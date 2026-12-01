@@ -42,14 +42,47 @@ function dropSongsOn(node: HTMLElement, folder: string) {
   };
 }
 
+type Format = 'wav' | 'flac' | 'mp3';
+const FORMATS: [Format, string][] = [
+  ['wav', 'WAV (full quality)'],
+  ['flac', 'FLAC (smaller, same quality)'],
+  ['mp3', 'MP3 (smallest, works everywhere)'],
+];
+
+// the song being exported from the picker, while its window is up
+let exporting: { song: SavedSong; name: string; format: Format } | undefined;
+
+function exportBox(job: NonNullable<typeof exporting>) {
+  const close = () => { exporting = undefined; redraw(); };
+  const name = el('input', { className: 'folder-name', value: job.name, title: 'File name' });
+  name.oninput = () => { job.name = name.value; };
+  const cover = el('div', { className: 'cover', onclick: (e: MouseEvent) => { if (e.target === cover) close(); } },
+    el('div', { className: 'export-box' },
+      el('h3', { textContent: `Export ${job.song.name}` }),
+      name,
+      el('div', { className: 'formats' }, ...FORMATS.map(([format, label]) =>
+        button(label, () => { job.format = format; redraw(); }, { className: job.format === format ? 'on' : '' }))),
+      el('div', { className: 'actions' },
+        button('Cancel', close),
+        button('Export...', () => {
+          if (!job.name.trim()) return;
+          send('exportSong', { path: job.song.path, name: job.name.trim(), format: job.format });
+          close();
+        }, { className: 'accent' }))));
+  return cover;
+}
+
 function songRow(song: SavedSong) {
-  const places: [string, () => void][] = view.songFolders
-    .filter(f => f !== song.folder)
-    .map(f => [`Move to ${f}`, () => moveSong(song.path, f)]);
+  const places: [string, () => void][] = [
+    ['Export...', () => { exporting = { song, name: song.name, format: 'wav' }; redraw(); }],
+    ...view.songFolders
+      .filter(f => f !== song.folder)
+      .map((f): [string, () => void] => [`Move to ${f}`, () => moveSong(song.path, f)]),
+  ];
   if (song.folder) places.push(['Take out of folder', () => moveSong(song.path, '')]);
 
   const row = el('div', { className: 'song-row', draggable: true }, songButton(song, 'song-open'),
-    ...(places.length ? [iconButton(icon('more'), 'Move this song', e => contextMenu(e, places))] : []));
+    iconButton(icon('more'), 'Song menu', e => contextMenu(e, places)));
   row.ondragstart = e => e.dataTransfer!.setData('text/plain', song.path);
   return row;
 }
@@ -57,17 +90,20 @@ function songRow(song: SavedSong) {
 // the folder's name as a box, Enter keeps the new name and Esc leaves it
 function renameBox(name: string) {
   const input = el('input', { className: 'folder-name', value: name, title: 'Folder name' });
-  input.onkeydown = e => {
-    if (e.key === 'Enter') input.blur();
-    if (e.key === 'Escape') { view.renaming = ''; redraw(); }
-  };
-  input.onblur = () => {
-    if (view.renaming !== name) return;     // Esc already closed it
+  // A redraw takes the box out of the page, which also counts as it losing focus. By then it's no longer
+  // on the page and view.renaming says whether a new box is already in its place, so it's left alone.
+  const finish = () => {
+    if (!input.isConnected || view.renaming !== name) return;
     view.renaming = '';
     const to = input.value.trim();
     if (to && to !== name) send('renameSongFolder', { from: name, to });
     redraw();
   };
+  input.onkeydown = e => {
+    if (e.key === 'Enter') finish();
+    if (e.key === 'Escape') { view.renaming = ''; redraw(); }
+  };
+  input.onblur = () => setTimeout(finish);
   setTimeout(() => { input.focus(); input.select(); });
   return el('div', { className: 'song-open' }, icon('folder'), input);
 }
@@ -128,9 +164,10 @@ export function home() {
       logo(),
       ...(songFolder ? [backButton()] : []),
       el('h1', { textContent: songFolder || 'Songs' }),
-      button('Open other file…', () => leave('open')),
+      button('Open other file…', () => send('open')),     // the screen only leaves when a song actually opens
       ...(songFolder ? [] : [button('+ Add folder', addFolder)]),
       button('+ New song', () => leave('newSong'), { className: 'accent' })),
     ...(view.song?.unsaved ? [unsavedSong()] : []),     // no song yet while the first state is on its way
-    ...list);
+    ...list,
+    ...(exporting ? [exportBox(exporting)] : []));
 }

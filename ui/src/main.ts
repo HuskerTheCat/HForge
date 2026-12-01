@@ -103,6 +103,9 @@ listen('songs', ({ folders, songs }) => {
   draw();
 });
 
+// a song was picked with Open other file, so the song picker can go
+listen('opened', () => { view.home = false; draw(); });
+
 // errors go away by themselves after a while, or right away when clicked
 let bannerTimer = 0;
 listen('error', message => {
