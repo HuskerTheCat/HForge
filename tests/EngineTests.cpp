@@ -980,6 +980,11 @@ int main (int argc, char** argv)
     auto loudest = [] (const juce::AudioBuffer<float>& b) { return b.getMagnitude (0, b.getNumSamples()); };
     auto crossings = [] (const juce::AudioBuffer<float>& b)
     {
+    run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":5}");
+    check (near (clips (song, 0)[0]["audio"]["pitch"], 5), "a sound clip's pitch changes");
+    check (throws ([&] { run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":30}"); }), "pitch out of range errors");
+    run (song, "undo");
+    check (near (clips (song, 0)[0]["audio"]["pitch"], 0), "undo takes the pitch back");
         int count = 0;
 
         for (int i = 1; i < std::min (b.getNumSamples(), 8000); ++i)

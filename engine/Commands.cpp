@@ -807,6 +807,41 @@ namespace
             if (auto wave = dynamic_cast<te::WaveAudioClip*> (other); wave != nullptr && wave != next
                 && wave->getPosition().getEnd() <= clip.getPosition().getEnd()
                 && wave->getPosition().getEnd() >= clip.getPosition().getStart() - te::TimeDuration::fromSeconds (0.001)
+    // Sound clips only. pitch is in semitones and keeps the speed, followTempo stretches the sound to the
+    // song's tempo (and keeps following if it changes) without changing the pitch.
+    void stretchClip (Song& song, const juce::var& a)
+    {
+        auto audio = dynamic_cast<te::WaveAudioClip*> (&findClip (song, a));
+
+        if (audio == nullptr)
+            fail ("Only sound clips can be stretched");
+
+        if (a.hasProperty ("pitch"))
+        {
+            const auto semitones = num (a, "pitch");
+
+            if (semitones < -24 || semitones > 24)
+                fail ("Pitch goes from -24 to +24 semitones");
+
+            audio->setPitchChange ((float) semitones);
+        }
+
+        if (a.hasProperty ("followTempo") && (bool) a["followTempo"] != audio->getAutoTempo())
+        {
+            if (! audio->getAutoTempo() && ! audio->performTempoDetect())
+                fail ("Couldn't find the tempo of this sound");
+
+            const auto songTempo = song.edit().tempoSequence.getBpmAt (audio->getPosition().getStart());
+            const auto soundTempo = audio->getLoopInfo().getBpm (audio->getAudioFile().getInfo());
+            const auto seconds = audio->getPosition().getLength().inSeconds();
+            const auto follow = (bool) a["followTempo"];
+
+            audio->setAutoTempo (follow);
+            audio->setLength (te::TimeDuration::fromSeconds (follow ? seconds * soundTempo / songTempo
+                                                                    : seconds * songTempo / soundTempo), true);
+        }
+    }
+
                 && (before == nullptr || wave->getPosition().getStart() > before->getPosition().getStart()))
                 before = wave;
 
@@ -1244,7 +1279,7 @@ namespace
         { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },
         { "duplicateClip", { duplicateClip } }, { "pasteClip", { pasteClip } },   { "splitClip", { splitClip } },
         { "removeClip", { removeClip } },   { "moveClips", { moveClips } },       { "pasteClips", { pasteClips } },
-        { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } }, { "crossfadeClip", { crossfadeClip } },
+        { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },      { "stretchClip", { stretchClip } }, { "crossfadeClip", { crossfadeClip } },
         { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
         { "joinClips", { joinClips } },
         { "addMarker", { addMarker } },     { "setMarker", { setMarker } },       { "removeMarker", { removeMarker } },

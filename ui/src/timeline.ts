@@ -441,6 +441,10 @@ export function zoomTimeline(factor: number) {
 
 export function timeline() {
   const width = beatsShown() * view.pxPerBeat;
+        [clip.audio.followTempo ? 'Stop following the song tempo' : 'Follow the song tempo', () => send('stretchClip', { clip: clip.id, followTempo: !clip.audio!.followTempo })],
+        ['Pitch up a semitone', () => send('stretchClip', { clip: clip.id, pitch: clip.audio!.pitch + 1 })],
+        ['Pitch down a semitone', () => send('stretchClip', { clip: clip.id, pitch: clip.audio!.pitch - 1 })],
+        ...(clip.audio.pitch !== 0 ? [['Reset pitch', () => send('stretchClip', { clip: clip.id, pitch: 0 })] as [string, () => void]] : []),
 
   const node = el('div', { id: 'timeline' },
     el('div', { className: 'line' },

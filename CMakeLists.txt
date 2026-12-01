@@ -77,6 +77,7 @@ target_compile_definitions(hforge_engine INTERFACE
     JUCE_PLUGINHOST_VST3=1
     TRACKTION_AIR_WINDOWS=1
     TRACKTION_ENABLE_LIBLAME=1
+    TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1   # time and pitch stretching, ships inside Tracktion
     _USE_MATH_DEFINES       # airwindows wants M_PI on windows
 )
 target_link_libraries(hforge_engine INTERFACE
