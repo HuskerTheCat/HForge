@@ -2,7 +2,7 @@
 // Things you can do from both a menu and the keyboard.
 import { send } from './bridge';
 import { deletePicked } from './notes';
-import { clipTrack, isDrums, pickedClips, selectClip, selectedClip, view } from './view';
+import { clipStep, clipTrack, isDrums, pickedClips, selectClip, selectedClip, snapped, view } from './view';
 
 // true when the note editor has notes picked, so keys should act on those
 export const editingNotes = () =>
@@ -35,7 +35,7 @@ function pasteAll(clips: { clip: string; track: string; start: number }[]) {
 
 export const clipActions = {
   split() {
-    if (selectedClip()) send('splitClip', { clip: view.clipId, beat: view.snap ? Math.round(view.beat) : view.beat });
+    if (selectedClip()) send('splitClip', { clip: view.clipId, beat: snapped(view.beat, clipStep()) });
   },
   // the whole selection goes right after itself, keeping the gaps between clips
   duplicate() {
@@ -74,7 +74,7 @@ export const clipActions = {
     const first = Math.min(...copiedClips.map(c => c.start));
     const top = Math.min(...copiedClips.map(c => c.index)), bottom = Math.max(...copiedClips.map(c => c.index));
     const down = top === bottom ? picked - top : 0;
-    const at = view.snap ? Math.round(view.beat) : view.beat;
+    const at = snapped(view.beat, clipStep());
 
     // a track row that's gone sends no id, and the engine says so
     const clips = copiedClips.map(c => ({ track: view.song.tracks[c.index + down]?.id ?? '', start: at + c.start - first }));
