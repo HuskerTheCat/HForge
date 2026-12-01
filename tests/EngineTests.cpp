@@ -341,6 +341,14 @@ int main (int argc, char** argv)
     check (! stemFiles.isEmpty() && stemFiles.size() <= (int) tracks (song).size() && loudestStem > 0.0003f,     // the master is at -40 dB here
            "stems are a wav per track with sound");
 
+    const auto templateFile = dir.getChildFile ("Templates/Starter.template");
+    const auto setup = juce::JSON::toString (tracks (song));
+    song.saveTemplate (templateFile);
+    song.createNew();
+    song.restore (templateFile);
+    check (juce::JSON::toString (tracks (song)) == setup && song.file() == juce::File() && song.hasUnsavedChanges(),
+           "a template opens as a new unsaved song with the same tracks");
+
     song.saveAs (dir.getChildFile ("My Song.hforge"));
     check (dir.getChildFile ("My Song/My Song.hforge").existsAsFile(), "save makes a project folder");
     check (! song.hasUnsavedChanges(), "saved song is clean");
@@ -864,6 +872,8 @@ int main (int argc, char** argv)
     check (peaks.size() == 1000 && (int) peaks[500] >= 45 && (int) peaks[500] <= 50, "waveform follows the file");
 
     const auto audioClip = q (clips (song, 0)[0]["id"]);
+    check (throws ([&] { song.saveTemplate (dir.getChildFile ("Templates/Audio.template")); }),
+           "a template with audio in it errors");
     run (song, "splitClip", "{\"clip\":" + audioClip + ",\"beat\":5}");
     check (clips (song, 0).size() == 2 && near (clips (song, 0)[1]["audio"]["from"], 0.5), "split an audio clip");
     run (song, "undo");

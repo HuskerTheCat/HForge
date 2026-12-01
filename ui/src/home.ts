@@ -168,6 +168,8 @@ export function home() {
       el('h1', { textContent: songFolder || 'Songs' }),
       button('Open other file…', () => send('open')),     // the screen only leaves when a song actually opens
       ...(songFolder ? [] : [button('+ Add folder', addFolder)]),
+      ...(view.templates.length ? [button('From template', e => contextMenu(e, view.templates.map((name): [string, () => void] =>
+        [name, () => leave('newFromTemplate', { name })])))] : []),
       button('+ New song', () => leave('newSong'), { className: 'accent' })),
     ...(view.song?.unsaved ? [unsavedSong()] : []),     // no song yet while the first state is on its way
     ...list,

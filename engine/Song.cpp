@@ -230,6 +230,16 @@ void Song::saveCopy (const juce::File& copy)
         fail ("Couldn't write " + copy.getFullPathName());
 }
 
+void Song::saveTemplate (const juce::File& file)
+{
+    for (auto track : te::getAudioTracks (*current))
+        for (auto clip : track->getClips())
+            if (dynamic_cast<te::WaveAudioClip*> (clip) != nullptr)
+                fail ("A template can't hold recorded or imported audio. Delete the audio clips first.");
+
+    saveCopy (file);
+}
+
 void Song::restore (const juce::File& copy)
 {
     open (copy);

@@ -99,7 +99,8 @@ listen('transport', t => {
 // hummed notes go into the selected track, in the song's key
 listen('humNotes', hummed => send('addHummed', { ...hummed, track: view.trackId, root: view.keyRoot, minor: view.minor }));
 
-listen('songs', ({ folders, songs }) => {
+listen('songs', ({ folders, songs, templates }) => {
+  view.templates = templates;
   view.songFolders = folders;
   view.songs = songs;
   if (!folders.includes(view.songFolder)) view.songFolder = '';     // the open folder was deleted

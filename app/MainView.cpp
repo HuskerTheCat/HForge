@@ -15,6 +15,12 @@ static juce::File songsFolder()
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("HForge");
 }
 
+// saved song setups to start new songs from, one .template file each
+static juce::File templatesFolder()
+{
+    return songsFolder().getChildFile ("Templates");
+}
+
 // a song that was never saved gets copied here every minute, so a crash doesn't lose it
 static juce::File recoveryFile()
 {
@@ -153,9 +159,17 @@ void MainView::sendSongs()
     for (const auto& name : folders.names())
         names.add (name);
 
+    auto templateFiles = templatesFolder().findChildFiles (juce::File::findFiles, false, "*.template");
+    templateFiles.sort();
+
+    juce::Array<juce::var> templates;
+    for (const auto& file : templateFiles)
+        templates.add (file.getFileNameWithoutExtension());
+
     auto reply = new juce::DynamicObject();
     reply->setProperty ("folders", names);
     reply->setProperty ("songs", songs);
+    reply->setProperty ("templates", templates);
     browser.emitEventIfBrowserIsVisible ("songs", juce::var (reply));
 }
 
@@ -216,6 +230,15 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return changeSongFolders ([&] (SongFolders& f) { f.remove (args["name"].toString()); });
     if (command == "moveSong")
         return changeSongFolders ([&] (SongFolders& f) { f.move (juce::File (args["path"].toString()), args["folder"].toString()); });
+    if (command == "saveTemplate")
+        return chooseFile ("Save as template", "*.template", true, [this] (juce::File f)
+        {
+            song.saveTemplate (f.withFileExtension ("template"));
+            sendSongs();
+        });
+    if (command == "newFromTemplate")
+        return ifSafeToDiscard ([this, file = templatesFolder().getChildFile (args["name"].toString() + ".template")]
+                                { song.restore (file); });
     if (command == "exportSong")
         return exportSong (juce::File (args["path"].toString()), args["name"].toString(), args["format"].toString());
     if (command == "openSong")
@@ -353,10 +376,15 @@ void MainView::chooseFile (const juce::String& title, const juce::String& patter
 
     // song files start in the songs folder so they show up on the home screen
     const auto songFile = pattern == "*.hforge";
+    const auto templateFile = pattern == "*.template";
+    if (templateFile)
+        templatesFolder().createDirectory();
     if (songFile)
         songsFolder().createDirectory();
 
-    const auto folder = songFile ? songsFolder() : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+    const auto folder = songFile ? songsFolder()
+                      : templateFile ? templatesFolder()
+                      : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
     chooser = std::make_unique<juce::FileChooser> (title, suggestedName.isEmpty() ? folder : folder.getChildFile (suggestedName), pattern);
     chooser->launchAsync (flags, [this, use] (const juce::FileChooser& c)
     {

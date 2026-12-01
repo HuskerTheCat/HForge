@@ -46,6 +46,10 @@ namespace hforge
         void saveCopy (const juce::File&);
         void restore (const juce::File&);
 
+        // A template is the song's setup (tracks, sounds, effects, tempo) saved to start new songs from,
+        // opened again with restore. Audio clips can't come along, they point into the song's own folder.
+        void saveTemplate (const juce::File&);
+
         void importMidi (const juce::File&);    // one new track per MIDI track
         void exportWav (const juce::File&);
         void exportFlac (const juce::File&);

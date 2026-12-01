@@ -34,6 +34,7 @@ export function topBar() {
       ['Open…', () => send('open')],
       ['Save  (Ctrl+S)', () => send('save')],
       ['Save as…', () => send('saveAs')],
+      ['Save as template…', () => send('saveTemplate')],
       ['Import MIDI…', () => send('importMidi')],
       ['Import audio…', () => send('importAudio', { track: view.trackId, start: view.beat })],
     ]),

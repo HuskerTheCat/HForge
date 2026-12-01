@@ -10,6 +10,7 @@ export const view = {
   take: [] as { beat: number; level: number }[],      // how loud the microphone was along the take, in dB
   home: true,                 // showing the song picker instead of the editor
   songs: [] as SavedSong[],   // what the song picker lists
+  templates: [] as string[],  // saved setups a new song can start from
   songFolders: [] as string[],// the picker's folders
   songFolder: '',             // the picker folder that's open, '' shows them all
   renaming: '',               // the picker folder being renamed
