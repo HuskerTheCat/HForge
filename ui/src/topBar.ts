@@ -54,6 +54,8 @@ export function topBar() {
       ['Use Windows default audio', () => send('useDefaultAudio')],
       ['Audio…', () => send('audioSettings')],
       ['Calibrate microphone…', () => send('calibrateMic')],
+      [`Count-in before recording: ${['off', '1 bar', '2 bars'][song.countIn]}  (click to change)`,
+        () => send('setSong', { countIn: (song.countIn + 1) % 3 })],
       ['Instruments folder', () => send('openInstruments')],
       ['Scan for plugins', () => send('scanPlugins')],
       ['Plugins folder', () => send('openPluginsFolder')],

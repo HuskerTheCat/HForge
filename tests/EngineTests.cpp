@@ -1052,3 +1052,7 @@ int main()
     std::cout << (failures == 0 ? "ALL PASSED" : "FAILURES: " + std::to_string (failures)) << std::endl;
     return failures == 0 ? 0 : 1;
 }
+    check ((int) songState (song)["countIn"] == 1, "recording starts with a one bar count-in");
+    run (song, "setSong", R"({"countIn":2})");
+    check ((int) songState (song)["countIn"] == 2, "count-in can change");
+    run (song, "setSong", R"({"countIn":1})");

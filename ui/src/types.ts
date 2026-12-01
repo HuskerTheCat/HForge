@@ -44,6 +44,7 @@ export interface Instrument { id: string; name: string; font: string; bank: numb
 export interface SongState {
   name: string; unsaved: boolean; saved: boolean; canUndo: boolean; canRedo: boolean;
   bpm: number; beatsPerBar: number; masterVolume: number; masterEffects: Effect[]; metronome: boolean;
+  countIn: number;            // bars of clicks before a recording starts, 0 to 2
   loopOn: boolean; loopStart: number; loopEnd: number;
   markers: { beat: number; name: string }[];
   folders: Folder[];

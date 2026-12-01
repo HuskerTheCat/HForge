@@ -317,7 +317,9 @@ void Song::startRecording (te::AudioTrack& track)
     songFile.getParentDirectory().getChildFile ("audio").createDirectory();
     microphone->setFilenameMask ("%projectdir%/audio/%track%_%take%");
     microphone->setMonitorMode (te::InputDevice::MonitorMode::off);      // no feedback through the speakers
-    current->setCountInMode (te::Edit::CountIn::oneBar);                 // clicks at the song's tempo before it starts
+    // clicks at the song's tempo before it starts
+    current->setCountInMode (countInBars == 0 ? te::Edit::CountIn::none
+                           : countInBars == 1 ? te::Edit::CountIn::oneBar : te::Edit::CountIn::twoBar);
 
     if (! microphone->isEnabled())
         microphone->setEnabled (true);

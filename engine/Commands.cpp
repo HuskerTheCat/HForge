@@ -1053,6 +1053,9 @@ namespace
         if (a.hasProperty ("metronome"))
             edit.clickTrackEnabled = (bool) a["metronome"];
 
+
+        if (a.hasProperty ("countIn"))
+            song.countInBars = juce::jlimit (0, 2, (int) num (a, "countIn"));
         if (a.hasProperty ("loopStart"))
             transport.setLoopRange (timeRange (edit, atLeast (a, "loopStart", 0),
                                                num (a, "loopEnd") - num (a, "loopStart")));

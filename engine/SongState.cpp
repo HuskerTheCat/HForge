@@ -256,6 +256,8 @@ juce::var songState (const Song& song)
 juce::var transportState (Song& song)
 {
     auto& edit = song.edit();
+                     { "metronome", edit.clickTrackEnabled.get() },
+                     { "countIn", song.countInBars },
     const auto time = edit.getTransport().getPosition();
 
     return object ({ { "playing", edit.getTransport().isPlaying() },

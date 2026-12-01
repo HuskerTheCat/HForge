@@ -70,6 +70,7 @@ namespace hforge
         void startRecording (te::AudioTrack&);
         void stopRecording();
         juce::String recordingTrack() const;    // id of the track being recorded, empty when not recording
+        int countInBars = 1;                    // bars of clicks before a take starts, 0 for none, 2 at most
         float micLevel();                       // how loud the microphone got since the last call, in dB (-100 is silent)
 
         // plays notes in time without the song running, so you can hear what you're clicking
