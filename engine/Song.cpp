@@ -181,6 +181,22 @@ void Song::saveAs (const juce::File& chosen)
     save();
 }
 
+void Song::saveCopy (const juce::File& copy)
+{
+    if (auto result = copy.getParentDirectory().createDirectory(); result.failed())
+        fail (result.getErrorMessage());
+
+    if (! te::EditFileOperations (*current).writeToFile (copy, false))
+        fail ("Couldn't write " + copy.getFullPathName());
+}
+
+void Song::restore (const juce::File& copy)
+{
+    open (copy);
+    songFile = {};          // it's still the song nobody has saved yet
+    unsaved = true;
+}
+
 te::AudioTrack& Song::addTrack (const juce::String& instrument)
 {
     const auto name = instrumentName (engine, instrument);

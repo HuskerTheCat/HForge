@@ -257,6 +257,7 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .song-card .icon, .song-row .icon { background: var(--raised); color: var(--accent); border-radius: 6px; padding: 8px; }
 .recent { display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); gap: 14px; }
 .song-card { padding: 16px; border-radius: 10px; }
+.song-card.unsaved { width: 300px; margin-bottom: 14px; border-color: var(--accent); }
 .song-list { display: flex; flex-direction: column; background: var(--panel); border-radius: 10px; overflow: hidden; }
 .song-row { border-radius: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .song-row:last-child { border-bottom: none; }

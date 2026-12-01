@@ -14,12 +14,37 @@ static juce::File songsFolder()
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("HForge");
 }
 
+// a song that was never saved gets copied here every minute, so a crash doesn't lose it
+static juce::File recoveryFile()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("HForge/recovery/untitled.hforge");
+}
+
 MainView::MainView() : browser (browserOptions())
 {
     addAndMakeVisible (browser);
     browser.goToURL (Browser::getResourceProviderRoot());
     setSize (1400, 850);
     startTimerHz (30);
+
+    if (recoveryFile().existsAsFile())
+        report ([this] { recover(); });
+}
+
+// Brings back the unsaved song from last time. A copy that won't load is thrown away,
+// otherwise it would fail the same way on every start.
+void MainView::recover()
+{
+    try
+    {
+        song.restore (recoveryFile());
+    }
+    catch (...)
+    {
+        recoveryFile().deleteFile();
+        throw;
+    }
 }
 
 Browser::Options MainView::browserOptions()
@@ -126,8 +151,8 @@ void MainView::timerCallback()
     autosave();
 }
 
-// Saved songs save themselves about once a minute when something changed.
-// A song that was never saved has no file yet, it waits for Save.
+// About once a minute, when something changed: a saved song saves itself, and a song that was
+// never saved has no file of its own yet, so it gets a recovery copy instead.
 void MainView::autosave()
 {
     const auto now = juce::Time::getMillisecondCounter();
@@ -137,11 +162,17 @@ void MainView::autosave()
 
     lastAutosave = now;
 
-    if (song.hasUnsavedChanges() && song.file() != juce::File())
+    if (! song.hasUnsavedChanges())
+        return;
+
+    if (song.file() == juce::File())
     {
-        juce::Logger::writeToLog ("Autosaving " + song.file().getFullPathName());
-        attempt ([this] { song.save(); });
+        report ([this] { song.saveCopy (recoveryFile()); });
+        return;
     }
+
+    juce::Logger::writeToLog ("Autosaving " + song.file().getFullPathName());
+    attempt ([this] { song.save(); });
 }
 
 void MainView::handle (const juce::String& command, const juce::var& args)
@@ -187,7 +218,11 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         });
 
     if (command == "saveAs")
-        return chooseFile ("Save song as", "*.hforge", true, [this] (juce::File f) { song.saveAs (f); });
+        return chooseFile ("Save song as", "*.hforge", true, [this] (juce::File f)
+        {
+            song.saveAs (f);
+            recoveryFile().deleteFile();
+        });
 
     if (command == "importMidi")
         return chooseFile ("Import MIDI", "*.mid;*.midi", false, [this] (juce::File f) { song.importMidi (f); });
@@ -252,6 +287,7 @@ void MainView::save (std::function<void()> then)
         return chooseFile ("Save song as", "*.hforge", true, [this, then] (juce::File f)
         {
             song.saveAs (f);
+            recoveryFile().deleteFile();
             then();
         });
 
@@ -278,7 +314,11 @@ void MainView::ifSafeToDiscard (std::function<void()> then)
     juce::AlertWindow::showAsync (options, [this, then] (int result)
     {
         if (result == 1)      attempt ([&] { save (then); });
-        else if (result == 2) attempt (then);
+        else if (result == 2)
+        {
+            recoveryFile().deleteFile();        // they chose to throw this song away
+            attempt (then);
+        }
     });
 }
 

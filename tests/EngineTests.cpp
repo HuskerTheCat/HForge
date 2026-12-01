@@ -842,6 +842,28 @@ int main()
     run (song, "removeTrack", "{\"track\":" + q (tracks (song)[0]["id"]) + "}");
     check (song.levels().take (song.edit())["tracks"].size() == 0, "a deleted track leaves the meters");
 
+    // crash recovery of a song that was never saved
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":0,\"length\":4}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+                             + ",\"notes\":[{\"pitch\":64,\"start\":1,\"length\":2,\"velocity\":90}]}");
+    const auto unsavedWork = juce::JSON::toString (tracks (song));
+    const auto recovery = dir.getChildFile ("recovery/untitled.hforge");
+    song.saveCopy (recovery);
+    check (recovery.existsAsFile() && song.file() == juce::File() && song.hasUnsavedChanges(),
+           "a recovery copy leaves the song as it was");
+
+    song.createNew();
+    check (tracks (song).size() == 0 && ! song.hasUnsavedChanges(), "a new song starts empty");
+    song.restore (recovery);
+    check (juce::JSON::toString (tracks (song)) == unsavedWork, "the recovered song has all the work");
+    check (song.file() == juce::File() && song.hasUnsavedChanges() && song.name() == "Untitled",
+           "and it's still an unsaved untitled song");
+
+    recovery.replaceWithText ("not a song");
+    check (throws ([&] { song.restore (recovery); }), "a damaged recovery copy errors");
+
     // MIDI import
     juce::MidiFile midi;
     midi.setTicksPerQuarterNote (480);

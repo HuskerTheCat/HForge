@@ -40,6 +40,11 @@ namespace hforge
         void save();                            // throws if it has no file yet
         void saveAs (const juce::File&);        // makes <chosen folder>/<name>/<name>.hforge
 
+        // For crash recovery of a song that was never saved: write a copy somewhere else without
+        // touching this song, and later load that copy back as a still unsaved song.
+        void saveCopy (const juce::File&);
+        void restore (const juce::File&);
+
         void importMidi (const juce::File&);    // one new track per MIDI track
         void exportWav (const juce::File&);
         void exportFlac (const juce::File&);
