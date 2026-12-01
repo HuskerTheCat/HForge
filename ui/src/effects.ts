@@ -61,7 +61,7 @@ function card(effect: Effect) {
       button(effect.enabled ? 'On' : 'Off', () => send('setEffect', { effect: effect.id, enabled: !effect.enabled }),
         { className: effect.enabled ? 'on' : '' }),
       title,
-      button('╬ô┬ú├▓', () => send('removeEffect', { effect: effect.id }), { title: 'Remove effect' })),
+      button('✕', () => send('removeEffect', { effect: effect.id }), { title: 'Remove effect' })),
     ...body(effect));
   return node;
 }
@@ -178,7 +178,7 @@ export function effectsLibrary() {
   }));
   const list = el('div', { id: 'library-list' }, ...families.map(f => f.node));
 
-  const search = el('input', { type: 'text', placeholder: 'Search by name or what it does╬ô├ç┬¬', value: view.effectSearch });
+  const search = el('input', { type: 'text', placeholder: 'Search by name or what it does…', value: view.effectSearch });
   // hide things in place so the box keeps focus while you type
   const filter = () => {
     const want = view.effectSearch.trim().toLowerCase();
