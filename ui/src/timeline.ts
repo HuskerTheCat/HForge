@@ -227,11 +227,13 @@ function copyButton(clip: Clip) {
 
 function clipBox(clip: Clip, track: Track) {
   const { pxPerBeat } = view;
+  // too short for the loop button and a bit of the name: leave the button off (the right-click menu has it)
+  const narrow = clip.length * pxPerBeat < 64;
   const node = el('div', {
-    className: 'clip' + (view.clipIds.has(clip.id) ? ' selected' : ''),
+    className: 'clip' + (view.clipIds.has(clip.id) ? ' selected' : '') + (narrow ? ' narrow' : ''),
     style: `left:${clip.start * pxPerBeat}px;width:${clip.length * pxPerBeat}px`,
   }, el('div', { className: 'handle left' }), el('span', { textContent: clip.name }),
-  clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }), copyButton(clip));
+  clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }), ...(narrow ? [] : [copyButton(clip)]));
   node.dataset.id = clip.id;
 
   node.onpointerdown = e => {
@@ -288,6 +290,7 @@ function clipBox(clip: Clip, track: Track) {
         node.querySelector<HTMLElement>('.preview')!.style.left = `${(clip.start - edge) * pxPerBeat}px`;
       } else {
         const down = tracksDown(e.clientY + dy);
+        document.body.classList.add('moving-clips');    // the clips staying put fade back so the moving ones stand out
         for (const m of moving) {
           const picture = nodeOf(m.clip.id);
           picture.classList.add('dragging');    // drawn over the other rows, in the color of the row it's over
@@ -298,6 +301,7 @@ function clipBox(clip: Clip, track: Track) {
         }
       }
     }, (dx, dy, up) => {
+      document.body.classList.remove('moving-clips');
       if (Math.abs(dx) < 4 && Math.abs(dy) < 4) {
         for (const m of moving) nodeOf(m.clip.id).style.transform = '';
         if (moving.length > 1) { selectClip(clip.id); redraw(); }   // plain click on one of several: pick just it
