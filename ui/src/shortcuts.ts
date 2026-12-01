@@ -1,6 +1,7 @@
 import { clipActions, editingNotes, lastCopy, notesCopied } from './actions';
 import { send } from './bridge';
 import { chordKey } from './chords';
+import { pianoKey } from './pianoKeys';
 import { changePicked, copyPicked, duplicatePicked, paste, pickAll } from './notes';
 import { seek, stop } from './playhead';
 import { clipTrack, isDrums, redraw, selectedClip, view } from './view';
@@ -54,6 +55,7 @@ export function onKey(e: KeyboardEvent) {
   if ((e.target as HTMLElement).matches('input[type=range]') && key.startsWith('arrow')) return;
 
   if (!ctrl && chordKey(key)) { e.preventDefault(); return; }
+  if (!ctrl && !e.repeat && pianoKey(key)) { e.preventDefault(); return; }
 
   // Delete or Backspace with a track header focused removes that track (Ctrl+Z brings it back)
   const header = (e.target as HTMLElement).closest<HTMLElement>('.track-header');

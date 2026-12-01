@@ -1,6 +1,7 @@
 import { preview, send } from './bridge';
 import { button, el } from './dom';
 import { instrumentIcon } from './icons';
+import { octaveLabel } from './pianoKeys';
 import type { Instrument } from './types';
 import { redraw, selectedTrack, view } from './view';
 
@@ -80,6 +81,7 @@ export function instrumentPicker() {
 
   picker.append(
     el('div', { className: 'row' },
+      el('small', { textContent: `Play with your keyboard: A to ; (Z and X change octave, now ${octaveLabel()})` }),
       search,
       ...(track.plugin
         ? [button('Open plugin window', () => send('openPlugin', { plugin: track.plugin }), { className: 'accent' })]

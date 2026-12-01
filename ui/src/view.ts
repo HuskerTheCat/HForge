@@ -32,6 +32,7 @@ export const view = {
   keyRoot: 0,                 // 0 = C
   minor: false,
   chordStyle: 'Full Chord',
+  pianoOctave: 4,             // the C that the computer keyboard piano starts on
   search: '',                 // instrument search box
   family: '',                 // instrument category picked on the left
   effectSearch: '',           // effects library search box
