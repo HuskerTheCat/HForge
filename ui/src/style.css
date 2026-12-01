@@ -147,6 +147,12 @@ button:focus:not(:focus-visible) { outline: none; }
 .preview canvas { display: block; }
 .preview.error { padding: 2px 6px; font-size: 11px; color: #ffd0cc; }
 .preview i.seam { top: -3px; bottom: -6px; height: auto; width: 0; background: none; border-left: 1px dashed #ffffffaa; }
+.fades { position: absolute; inset: 18px 0 0; pointer-events: none; }
+.fade { position: absolute; top: 0; bottom: 0; background: #0006; }
+.fade.left { left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.fade.right { right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.fade-knob { position: absolute; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: #fff; border: 1px solid #17130f; cursor: ew-resize; pointer-events: auto; z-index: 2; opacity: .5; }
+.clip:hover .fade-knob, .clip.selected .fade-knob { opacity: 1; }
 .handle { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: ew-resize; }
 .handle.left { left: 0; right: auto; z-index: 1; }
 .clip-copy { position: absolute; top: 1px; right: 10px; z-index: 1; display: none; width: 18px; height: 16px; padding: 0; align-items: center; justify-content: center; border-radius: 4px; background: #0003; color: #17130f; cursor: pointer; }

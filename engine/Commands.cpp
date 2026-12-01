@@ -697,6 +697,59 @@ namespace
         auto& clip = findClip (song, a);
 
         if (a.hasProperty ("name")) clip.setName (a["name"].toString());
+
+        if (a.hasProperty ("fadeIn") || a.hasProperty ("fadeOut") || a.hasProperty ("reversed"))
+        {
+            auto audio = dynamic_cast<te::WaveAudioClip*> (&clip);
+
+            if (audio == nullptr)
+                fail ("Only sound clips have fades and reverse");
+
+            const auto start = clip.getStartBeat().inBeats();
+
+            if (a.hasProperty ("fadeIn"))  audio->setFadeIn (timeRange (song.edit(), start, atLeast (a, "fadeIn", 0)).getLength());
+            if (a.hasProperty ("fadeOut")) audio->setFadeOut (timeRange (song.edit(), start, atLeast (a, "fadeOut", 0)).getLength());
+            if (a.hasProperty ("reversed")) audio->setIsReversed ((bool) a["reversed"]);
+        }
+    }
+
+    // Blends a sound clip into the one right before it: the earlier one is stretched under the start
+    // of this one (as far as its file goes), then both fade across the overlap.
+    void crossfadeClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        auto next = dynamic_cast<te::WaveAudioClip*> (&clip);
+
+        if (next == nullptr)
+            fail ("Only sound clips can crossfade");
+
+        te::WaveAudioClip* before = nullptr;
+
+        for (auto other : dynamic_cast<te::ClipTrack&> (*clip.getTrack()).getClips())
+            if (auto wave = dynamic_cast<te::WaveAudioClip*> (other); wave != nullptr && wave != next
+                && wave->getPosition().getEnd() <= clip.getPosition().getEnd()
+                && wave->getPosition().getEnd() >= clip.getPosition().getStart() - te::TimeDuration::fromSeconds (0.001)
+                && (before == nullptr || wave->getPosition().getStart() > before->getPosition().getStart()))
+                before = wave;
+
+        if (before == nullptr)
+            fail ("There's no sound clip right before this one to crossfade with");
+
+        const auto length = timeRange (song.edit(), clip.getStartBeat().inBeats(), atLeast (a, "length", shortest)).getLength();
+        const auto position = before->getPosition();
+        const auto wanted = clip.getPosition().getStart() + length;
+
+        if (wanted > position.getEnd())
+        {
+            if (wanted - position.getStart() + position.getOffset() > before->getSourceLength())
+                fail ("The earlier clip has no more of its sound left to blend with");
+
+            before->setEnd (wanted, true);
+        }
+
+        before->setAutoCrossfade (true);
+        next->setAutoCrossfade (true);
+        next->updateAutoCrossfadesAsync (true);
     }
 
     // Glue note clips on one track into the first of them, gaps become empty space.
@@ -1113,7 +1166,7 @@ namespace
         { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },
         { "duplicateClip", { duplicateClip } }, { "pasteClip", { pasteClip } },   { "splitClip", { splitClip } },
         { "removeClip", { removeClip } },   { "moveClips", { moveClips } },       { "pasteClips", { pasteClips } },
-        { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },
+        { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } }, { "crossfadeClip", { crossfadeClip } },
         { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
         { "joinClips", { joinClips } },
         { "addMarker", { addMarker } },     { "setMarker", { setMarker } },       { "removeMarker", { removeMarker } },

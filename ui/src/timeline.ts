@@ -146,7 +146,7 @@ function preview(clip: Clip) {
 
 // The loudness picture of a sound file clip, one line per pixel.
 function waveform(clip: Clip) {
-  const { peaks, from, to, error } = clip.audio!;
+  const { peaks, from, to, error, reversed } = clip.audio!;
   if (error) return el('div', { className: 'preview error', textContent: error });
 
   const box = el('div', { className: 'preview' });
@@ -155,8 +155,9 @@ function waveform(clip: Clip) {
   paint.fillStyle = '#000a';
 
   for (let x = 0; x < canvas.width; x++) {
-    const first = Math.floor((from + (to - from) * x / canvas.width) * peaks.length);
-    const last = Math.max(first + 1, Math.floor((from + (to - from) * (x + 1) / canvas.width) * peaks.length));
+    const at = (px: number) => reversed ? to - (to - from) * px / canvas.width : from + (to - from) * px / canvas.width;
+    const first = Math.floor(Math.min(at(x), at(x + 1)) * peaks.length);
+    const last = Math.max(first + 1, Math.floor(Math.max(at(x), at(x + 1)) * peaks.length));
     const level = Math.max(...peaks.slice(first, last), 0) * canvas.height / 100;
     paint.fillRect(x, (canvas.height - level) / 2, 1, Math.max(1, level));
   }
@@ -226,7 +227,35 @@ function copyButton(clip: Clip) {
   return button;
 }
 
-function clipBox(clip: Clip, track: Track) {
+// A sound clip's fade in and out: a shaded ramp from each top corner, with a knob to drag it longer or shorter.
+function fadeHandles(clip: Clip) {
+  const audio = clip.audio!;
+  return (['fadeIn', 'fadeOut'] as const).map(which => {
+    const width = audio[which] * view.pxPerBeat;
+    const side = which === 'fadeIn' ? 'left' : 'right';
+    const shade = el('div', { className: `fade ${side}`, style: `width:${width}px` });
+    const knob = el('div', { className: `fade-knob ${side}`, style: `${side}:${Math.max(0, width - 5)}px`, title: which === 'fadeIn' ? 'Fade in' : 'Fade out' });
+    knob.dataset.fade = which;
+    return el('div', { className: 'fades' }, shade, knob);
+  });
+}
+
+function fadeDrag(start: PointerEvent, clip: Clip, which: 'fadeIn' | 'fadeOut') {
+  const box = (start.target as HTMLElement).parentElement!;
+  const shade = box.querySelector<HTMLElement>('.fade')!;
+  const knob = start.target as HTMLElement;
+  const side = which === 'fadeIn' ? 'left' : 'right';
+  const length = (dx: number) => Math.min(clip.length, Math.max(0,
+    snapped(clip.audio![which] + (which === 'fadeIn' ? dx : -dx) / view.pxPerBeat, clipStep())));
+
+  drag(start, dx => {
+    const width = length(dx) * view.pxPerBeat;
+    shade.style.width = `${width}px`;
+    knob.style[side] = `${Math.max(0, width - 5)}px`;
+  }, dx => send('setClip', { clip: clip.id, [which]: length(dx) }));
+}
+
+
   const { pxPerBeat } = view;
   // too short for the loop button next to the whole name (about 7px a letter): leave the button off (the right-click menu has it)
   const narrow = clip.length * pxPerBeat < clip.name.length * 7 + 44;
@@ -234,7 +263,8 @@ function clipBox(clip: Clip, track: Track) {
     className: 'clip' + (view.clipIds.has(clip.id) ? ' selected' : '') + (narrow ? ' narrow' : ''),
     style: `left:${clip.start * pxPerBeat}px;width:${clip.length * pxPerBeat}px`,
   }, el('div', { className: 'handle left' }), el('span', { textContent: clip.name }),
-  clip.audio ? waveform(clip) : preview(clip), el('div', { className: 'handle' }), ...(narrow ? [] : [copyButton(clip)]));
+  clip.audio ? waveform(clip) : preview(clip), ...(clip.audio ? fadeHandles(clip) : []),
+  el('div', { className: 'handle' }), ...(narrow ? [] : [copyButton(clip)]));
   node.dataset.id = clip.id;
 
   node.onpointerdown = e => {
@@ -247,6 +277,9 @@ function clipBox(clip: Clip, track: Track) {
       redraw();
       return;
     }
+
+    const fade = (e.target as HTMLElement).dataset.fade;
+    if (fade) return fadeDrag(e, clip, fade as 'fadeIn' | 'fadeOut');
 
     const edge = (e.target as HTMLElement).className;
     const resizing = edge === 'handle', trimming = edge === 'handle left';
@@ -334,6 +367,10 @@ function clipBox(clip: Clip, track: Track) {
       ['Duplicate  (Ctrl+D)', clipActions.duplicate],
       ['Copy to end of track', clipActions.duplicateToEnd],
       ['Split here', () => send('splitClip', { clip: clip.id, beat: here })],
+      ...(clip.audio ? [
+        [clip.audio.reversed ? 'Play forwards again' : 'Reverse', () => send('setClip', { clip: clip.id, reversed: !clip.audio!.reversed })],
+        ['Crossfade with the clip before', () => send('crossfadeClip', { clip: clip.id, length: 0.5 })],
+      ] as [string, () => void][] : []),
       ['Join picked clips  (J)', clipActions.join],
       ['Delete  (Del)', clipActions.remove],
     ]);

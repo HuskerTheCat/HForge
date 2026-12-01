@@ -68,6 +68,9 @@ namespace
                          { "loop", 0.0 },
                          { "notes", juce::Array<juce::var>() },
                          { "audio", object ({ { "peaks", peaks },
+                                              { "fadeIn", clip.edit.tempoSequence.toBeats (clip.getPosition().getStart() + clip.getFadeIn()).inBeats() - clip.getStartBeat().inBeats() },
+                                              { "fadeOut", clip.getEndBeat().inBeats() - clip.edit.tempoSequence.toBeats (clip.getPosition().getEnd() - clip.getFadeOut()).inBeats() },
+                                              { "reversed", clip.getIsReversed() },
                                               { "from", position.getOffset().inSeconds() / fileLength },
                                               { "to", (position.getOffset() + position.getLength()).inSeconds() / fileLength },
                                               { "error", error } }) } });

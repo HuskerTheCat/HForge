@@ -892,6 +892,15 @@ int main (int argc, char** argv)
     check (near (clips (song, 0)[0]["audio"]["from"], 0) && near (clips (song, 0)[0]["length"], 1),
            "the left edge of an audio clip goes back out");
 
+    run (song, "setClip", "{\"clip\":" + audioClip + ",\"fadeIn\":0.5,\"fadeOut\":0.25,\"reversed\":true}");
+    check (near (clips (song, 0)[0]["audio"]["fadeIn"], 0.5) && near (clips (song, 0)[0]["audio"]["fadeOut"], 0.25)
+             && (bool) clips (song, 0)[0]["audio"]["reversed"], "a sound clip fades and reverses");
+    run (song, "setClip", "{\"clip\":" + audioClip + ",\"fadeIn\":0,\"fadeOut\":0,\"reversed\":false}");
+    check (near (clips (song, 0)[0]["audio"]["fadeIn"], 0) && ! (bool) clips (song, 0)[0]["audio"]["reversed"],
+           "fades and reverse go back");
+    check (throws ([&] { run (song, "crossfadeClip", "{\"clip\":" + audioClip + "}"); }), "crossfade with nothing before errors");
+
+
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
     run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
                               + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}");
