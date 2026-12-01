@@ -2,6 +2,7 @@ import { clipActions } from './actions';
 import { send } from './bridge';
 import { automationRows } from './automation';
 import { contextMenu, drag, el, iconButton } from './dom';
+import { addFolder, folderRow, hidden } from './folders';
 import { icon } from './icons';
 import { scrub, seek } from './playhead';
 import { addAudio, addDrums, addTrack, trackHeader } from './trackHeader';
@@ -393,6 +394,9 @@ function lane(track: Track, width: number) {
   return node;
 }
 
+const foldersAt = (index: number, width: number) =>
+  view.song.folders.filter(f => f.at === index).map(f => folderRow(f, width));
+
 export function zoomTimeline(factor: number) {
   view.pxPerBeat = Math.max(4, Math.min(64, view.pxPerBeat * factor));
   redraw();
@@ -412,15 +416,20 @@ export function timeline() {
         iconButton(icon('zoomOut'), 'Zoom out (Ctrl+wheel)', () => zoomTimeline(1 / 1.5)),
         iconButton(icon('zoomIn'), 'Zoom in (Ctrl+wheel)', () => zoomTimeline(1.5))),
       ruler(width)),
-    ...view.song.tracks.flatMap(t => {
-      const main = el('div', { className: 'line track-line' }, trackHeader(t), lane(t, width));
+    ...view.song.tracks.flatMap((t, i) => {
+      const main = el('div', { className: 'line track-line' + (t.folder ? ' in-folder' : '') }, trackHeader(t), lane(t, width));
       const height = view.trackHeights.get(t.id);
       if (height) main.style.setProperty('--row', `${height}px`);
       const rows = [main, ...automationRows(t, width)];
-      for (const row of rows) row.style.setProperty('--track', t.color);
-      return rows;
+      for (const row of rows) {
+        row.style.setProperty('--track', t.color);
+        // still drawn when folded away, so rows keep lining up with track numbers
+        if (hidden(t)) row.classList.add('folded');
+      }
+      return [...foldersAt(i, width), ...rows];
     }),
-    el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addDrums(), addAudio())),
+    ...foldersAt(view.song.tracks.length, width),
+    el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addDrums(), addAudio(), addFolder())),
     el('div', { id: 'playhead' }),
   );
   node.onwheel = e => {

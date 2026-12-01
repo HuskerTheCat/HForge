@@ -34,6 +34,7 @@ export const view = {
   lanesOpen: new Set<string>(),              // tracks showing automation
   extraLanes: new Map<string, string[]>(),   // lanes added but with no line drawn yet
   trackHeights: new Map<string, number>(),   // rows dragged taller or shorter, in pixels
+  collapsed: new Set<string>(),              // folders folded shut
   playing: false,
   beat: 0,
 };

@@ -62,6 +62,9 @@ function moreMenu(track: Track) {
       item('Duplicate track', () => send('duplicateTrack', { track: track.id })),
       item('Move up', () => moveTo(track, row - 1), row === 0),
       item('Move down', () => moveTo(track, row + 1), row === last),
+      ...view.song.folders.filter(f => f.id !== track.folder).map(f =>
+        item(`Move to ${f.name}`, () => send('putInFolder', { track: track.id, folder: f.id }))),
+      ...(track.folder ? [item('Take out of folder', () => send('putInFolder', { track: track.id, folder: '' }))] : []),
       colorPicker(track, blur),
       item('Delete track', () => send('removeTrack', { track: track.id }))));
 }
@@ -77,11 +80,16 @@ function dragToReorder(header: HTMLElement, track: Track) {
       header.classList.remove('lifted');
       header.style.transform = '';
       if (Math.abs(dy) < 4) return;
+      // dropped on a folder's row: in it goes
+      const folder = document.elementFromPoint(up.clientX, up.clientY)?.closest<HTMLElement>('.folder-line');
+      if (folder) return send('putInFolder', { track: track.id, folder: folder.dataset.folder });
+      // it goes right after the last header above the mouse. Folded away headers aren't on screen, so they're skipped.
       const others = [...document.querySelectorAll<HTMLElement>('.track-header')].filter(h => h !== header);
-      moveTo(track, others.filter(h => {
+      const above = others.map((h, i) => ({ h, i })).filter(({ h }) => {
         const box = h.getBoundingClientRect();
-        return box.top + box.height / 2 < up.clientY;
-      }).length);
+        return h.offsetParent !== null && box.top + box.height / 2 < up.clientY;
+      });
+      moveTo(track, above.length ? above[above.length - 1].i + 1 : 0);
     });
   };
 }

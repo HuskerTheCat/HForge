@@ -81,7 +81,16 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
 
 .track-header { position: relative; height: var(--row, 70px); cursor: grab; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 0; background: var(--panel); border: 3px solid var(--bg); border-width: 2px 6px; border-radius: 12px; }
 .track-header.selected { box-shadow: inset 3px 0 var(--track); }
-.track-header.lifted { z-index: 8; opacity: .9; box-shadow: 0 6px 18px #0009; cursor: grabbing; }
+.track-header.lifted { z-index: 8; opacity: .9; box-shadow: 0 6px 18px #0009; cursor: grabbing; pointer-events: none; }
+.line.folded { display: none; }
+.in-folder .track-header { border-left-width: 22px; }
+.folder-header { position: sticky; left: 0; z-index: 3; width: 260px; flex: none; height: 40px; display: flex; align-items: center;
+  gap: 6px; padding: 0 8px; background: var(--raised); border: 2px solid var(--bg); border-width: 2px 6px; border-radius: 10px; }
+.folder-header .fold { width: 26px; height: 26px; padding: 0; background: none; border: 0; font-size: 14px; }
+.folder-header > button:not(.fold) { width: 28px; height: 28px; padding: 0; border-radius: 50%; }
+.folder-header .icon svg { width: 15px; height: 15px; }
+.folder-lane { position: relative; height: 40px; background: #ffffff05; border-bottom: 1px solid #222225; }
+.folder-lane i { position: absolute; top: 12px; height: 16px; border-radius: 3px; opacity: .8; }
 .row-resize { position: absolute; left: 0; right: 0; bottom: -4px; height: 8px; z-index: 2; cursor: ns-resize; }
 .swatches { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 10px; }
 .menu.more .swatches .swatch { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid transparent; }

@@ -221,6 +221,73 @@ namespace
             fail ("Couldn't copy the track");
     }
 
+    // ---- folders ----
+    te::FolderTrack& findFolder (Song& song, const juce::var& args)
+    {
+        const auto id = need (args, "folder").toString();
+
+        for (auto folder : te::getTracksOfType<te::FolderTrack> (song.edit(), true))
+            if (folder->itemID.toString() == id)
+                return *folder;
+
+        fail ("That folder is gone");
+        std::abort();
+    }
+
+    void addFolder (Song& song, const juce::var&)
+    {
+        auto& edit = song.edit();
+        auto folder = edit.insertNewFolderTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr, false);
+
+        if (folder == nullptr)
+            fail ("Couldn't add a folder");
+
+        folder->setName ("Folder " + juce::String (te::getTracksOfType<te::FolderTrack> (edit, true).size()));
+    }
+
+    void setFolder (Song& song, const juce::var& a)
+    {
+        auto& folder = findFolder (song, a);
+
+        if (a.hasProperty ("name")) folder.setName (a["name"].toString());
+        if (a.hasProperty ("mute")) folder.setMute ((bool) a["mute"]);
+        if (a.hasProperty ("solo")) folder.setSolo ((bool) a["solo"]);
+    }
+
+    // "keepTracks" moves the tracks inside out to where the folder was, otherwise they go with it
+    void removeFolder (Song& song, const juce::var& a)
+    {
+        auto& folder = findFolder (song, a);
+
+        if ((bool) need (a, "keepTracks"))
+            for (auto track : folder.getAllSubTracks (false))
+                song.edit().moveTrack (track, te::TrackInsertPoint (folder, true));
+
+        song.edit().deleteTrack (&folder);
+    }
+
+    // goes in as the folder's last track. "folder" empty takes it out, to just below its folder.
+    void putInFolder (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+        keepColours (song);
+
+        if (need (a, "folder").toString().isEmpty())
+        {
+            auto parent = track.getParentFolderTrack();
+
+            if (parent == nullptr)
+                fail ("That track isn't in a folder");
+
+            song.edit().moveTrack (&track, te::TrackInsertPoint (*parent, false));
+            return;
+        }
+
+        auto& folder = findFolder (song, a);
+        auto inside = folder.getAllSubTracks (false);
+        song.edit().moveTrack (&track, te::TrackInsertPoint (&folder, inside.isEmpty() ? nullptr : inside.getLast()));
+    }
+
     void setTrack (Song& song, const juce::var& a)
     {
         auto& track = findTrack (song, a);
@@ -923,6 +990,8 @@ namespace
     {
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
         { "moveTrack", { moveTrack } },     { "duplicateTrack", { duplicateTrack } },
+        { "addFolder", { addFolder } },     { "setFolder", { setFolder } },       { "removeFolder", { removeFolder } },
+        { "putInFolder", { putInFolder } },
         { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
         { "record", { record } },                                                 { "stopRecording", { stopRecording } },
         { "addEffect", { addTrackEffect } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },

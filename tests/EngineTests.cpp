@@ -304,6 +304,29 @@ int main()
     check (tracks (song)[0]["color"] == "#123456", "pick a track colour");
     check (throws ([&] { run (song, "setTrack", "{\"track\":" + firstTrack + ",\"color\":\"blue\"}"); }), "a bad colour errors");
 
+    // folders
+    run (song, "addFolder");
+    auto folders = [&] { return songState (song)["folders"]; };
+    const auto folder = q (folders()[0]["id"]);
+    check (folders().size() == 1 && (int) folders()[0]["at"] == 3, "add a folder below the tracks");
+    run (song, "putInFolder", "{\"track\":" + firstTrack + ",\"folder\":" + folder + "}");
+    check (q (tracks (song)[2]["id"]) == firstTrack && q (tracks (song)[2]["folder"]) == folder
+             && (int) folders()[0]["at"] == 2, "put a track in a folder");
+    run (song, "setFolder", "{\"folder\":" + folder + ",\"name\":\"Keys\",\"mute\":true}");
+    check (folders()[0]["name"] == "Keys" && (bool) folders()[0]["mute"], "rename and mute a folder");
+    run (song, "putInFolder", "{\"track\":" + firstTrack + ",\"folder\":\"\"}");
+    check (tracks (song)[2]["folder"].toString().isEmpty() && q (tracks (song)[2]["id"]) == firstTrack, "take a track out of its folder");
+    check (throws ([&] { run (song, "putInFolder", "{\"track\":" + firstTrack + ",\"folder\":\"\"}"); }), "taking out a track that's in no folder errors");
+    run (song, "undo");
+    run (song, "removeFolder", "{\"folder\":" + folder + ",\"keepTracks\":true}");
+    check (folders().size() == 0 && tracks (song).size() == 3 && tracks (song)[2]["folder"].toString().isEmpty(),
+           "deleting a folder can keep its tracks");
+    run (song, "undo");
+    run (song, "removeFolder", "{\"folder\":" + folder + ",\"keepTracks\":false}");
+    check (folders().size() == 0 && tracks (song).size() == 2, "or delete them with it");
+    run (song, "undo");
+    check (folders().size() == 1 && tracks (song).size() == 3, "undo brings the folder back");
+
     // changing the sound, and undoing it
     song.createNew();
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");

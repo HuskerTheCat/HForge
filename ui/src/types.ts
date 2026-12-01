@@ -26,6 +26,7 @@ export interface Line { key: string; enabled: boolean; points: Point[] }
 export interface Track {
   id: string; name: string; instrument: string;
   color: string;                     // "#rrggbb"
+  folder: string;                    // the folder it's in, empty when it's in none
   audio: boolean;                    // plays sound files, no instrument
   mute: boolean; solo: boolean; volume: number; pan: number;
   plugin: string; error: string;     // plugin is set when the instrument is a VST3
@@ -35,6 +36,9 @@ export interface Track {
   clips: Clip[];
 }
 
+// at: how many tracks come before it, its own tracks come right after
+export interface Folder { id: string; name: string; mute: boolean; solo: boolean; at: number }
+
 export interface Instrument { id: string; name: string; font: string; bank: number; number: number }
 
 export interface SongState {
@@ -42,6 +46,7 @@ export interface SongState {
   bpm: number; beatsPerBar: number; masterVolume: number; metronome: boolean;
   loopOn: boolean; loopStart: number; loopEnd: number;
   markers: { beat: number; name: string }[];
+  folders: Folder[];
   instruments: Instrument[]; instrumentError: string; tracks: Track[];
   audioError?: string;
   effectTypes: { type: string; name: string; group: string }[];

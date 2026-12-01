@@ -154,6 +154,7 @@ namespace
         return object ({ { "id", track.itemID.toString() },
                          { "name", track.getName() },
                          { "color", "#" + trackColour (track).toDisplayString (false).toLowerCase() },
+                         { "folder", track.getParentFolderTrack() != nullptr ? track.getParentFolderTrack()->itemID.toString() : juce::String() },
                          { "audio", synth == nullptr },
                          { "instrument", synth != nullptr ? instrumentOf (*synth) : juce::String() },
                          { "plugin", external != nullptr ? external->itemID.toString() : juce::String() },
@@ -206,6 +207,18 @@ juce::var songState (const Song& song)
         sounds.add (object ({ { "id", pluginId (d) }, { "name", d.name }, { "font", "VST3" },
                               { "bank", -1 }, { "number", -1 } }));
 
+    // "at" is how many tracks come before the folder, its own tracks follow it
+    juce::Array<juce::var> folders;
+    int at = 0;
+
+    for (auto track : te::getAllTracks (edit))
+        if (auto folder = dynamic_cast<te::FolderTrack*> (track))
+            folders.add (object ({ { "id", folder->itemID.toString() }, { "name", folder->getName() },
+                                   { "mute", folder->isMuted (false) }, { "solo", folder->isSolo (false) },
+                                   { "at", at } }));
+        else if (dynamic_cast<te::AudioTrack*> (track) != nullptr)
+            ++at;
+
     juce::Array<juce::var> markers;
 
     for (auto marker : song.markers())
@@ -225,6 +238,7 @@ juce::var songState (const Song& song)
                      { "loopStart", loop.getStart().inBeats() },
                      { "loopEnd", loop.getEnd().inBeats() },
                      { "markers", markers },
+                     { "folders", folders },
                      { "instruments", sounds },
                      { "instrumentError", instrumentProblems() + sampleProblems() },
                      { "effectTypes", effects },
