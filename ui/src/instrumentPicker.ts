@@ -36,7 +36,7 @@ export function instrumentPicker() {
   const current = view.song.instruments.find(i => i.id === track.instrument);
   const open = groups.has(view.family) ? view.family : current ? family(current) : [...groups.keys()][0];
 
-  const categories = el('div', { className: 'categories' }, ...[...groups.keys()].map(name =>
+  const categories = el('div', { id: 'instrument-categories', className: 'categories' }, ...[...groups.keys()].map(name =>
     el('button', { onclick: () => { view.family = name; view.search = ''; redraw(); }, className: name === open ? 'on' : '' },
       instrumentIcon(name), name)));
 
