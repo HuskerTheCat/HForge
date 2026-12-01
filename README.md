@@ -20,6 +20,11 @@ Tests: `ctest --test-dir build -C Release --output-on-failure`
 Comes with [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) by S. Christian Collins,
 which the build downloads into `instruments\`. Drop your own `.sf2` files in there and restart.
 
+Other free sounds that work well in there (not in the repo, download them yourself):
+- [MuseScore General](https://musescore.org/en/handbook/soundfonts), MIT license
+- [Upright Piano KW](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), Spanish classical guitar and clarinet from [FreePats](https://freepats.zenvoid.org), all CC0
+- [MuldjordKit](https://github.com/freepats/muldjordkit) drums (via FreePats), CC BY 4.0, credit to the MuldjordKit authors
+
 ## Using it
 - Add track, pick a sound, then double-click an empty spot for a clip
 - Click or drag the bar numbers (or empty track space) to move the play line.

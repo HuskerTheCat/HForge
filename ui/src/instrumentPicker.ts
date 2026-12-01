@@ -13,9 +13,17 @@ const FAMILIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Str
 const CATEGORIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Brass', 'Woodwind', 'Synth',
   'World', 'Drums', 'Sound effects', 'More variations', 'My samples', 'VST3 plugins'];
 
+// single instrument files don't follow the General MIDI order, so say what they are
+const FONT_CATEGORY: Record<string, string> = {
+  'SpanishClassicalGuitar-20190618.sf2': 'Guitar',
+  'Clarinet-20190818.sf2': 'Woodwind',
+  'MuldjordKit-20201018.sf2': 'Drums',
+};
+
 function family(i: Instrument) {
   if (i.font === 'VST3') return 'VST3 plugins';
   if (i.font === 'Samples') return 'My samples';
+  if (i.font in FONT_CATEGORY) return FONT_CATEGORY[i.font];
   return i.bank === 128 ? 'Drums' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
 }
 
