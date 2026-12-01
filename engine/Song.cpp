@@ -139,7 +139,12 @@ void Song::open (const juce::File& file)
     if (xml == nullptr || ! xml->hasTagName ("EDIT"))
         fail (file.getFileName() + " isn't an HForge song");
 
-    replaceEdit (te::loadEditFromFile (engine, file), file);
+    auto loaded = te::loadEditFromFile (engine, file);
+
+    if (loaded == nullptr)
+        fail ("Couldn't open " + file.getFileName());
+
+    replaceEdit (std::move (loaded), file);
     applyAllSettings (*current);
 }
 
@@ -162,6 +167,14 @@ void Song::saveAs (const juce::File& chosen)
 
     if (auto result = folder.createDirectory(); result.failed())
         fail (result.getErrorMessage());
+
+    // imported sounds live next to the song, so they have to come along
+    const auto oldAudio = songFile.getParentDirectory().getChildFile ("audio");
+    const auto newAudio = folder.getChildFile ("audio");
+
+    if (songFile != juce::File() && oldAudio.isDirectory() && oldAudio != newAudio
+        && ! oldAudio.copyDirectoryTo (newAudio))
+        fail ("Couldn't copy the audio into " + folder.getFullPathName());
 
     songFile = folder.getChildFile (songName + ".hforge");
     save();

@@ -695,6 +695,10 @@ int main()
     song.open (dir.getChildFile ("Audio Song/Audio Song.hforge"));
     check (juce::JSON::toString (tracks (song)) == withAudio, "audio survives save and reopen");
 
+    song.saveAs (dir.getChildFile ("Copy Song.hforge"));
+    check (dir.getChildFile ("Copy Song/audio/tone.wav").existsAsFile(), "save as brings the audio along");
+    song.open (dir.getChildFile ("Audio Song/Audio Song.hforge"));
+
     dir.getChildFile ("Audio Song/audio/tone.wav").deleteFile();
     check (clips (song, 0)[0]["audio"]["error"].toString().isNotEmpty(), "a missing sound file shows an error");
 
