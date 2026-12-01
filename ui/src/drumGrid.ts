@@ -4,7 +4,7 @@ import { addNotes, changePicked, contentLength, hear, pick, removeNotes, tool } 
 import { rollRuler } from './pianoRoll';
 import { drawPlayhead } from './playhead';
 import type { Clip, Note } from './types';
-import { redraw, view } from './view';
+import { barStart, redraw, view } from './view';
 
 const CELL = 28;
 
@@ -31,7 +31,7 @@ function drumRow(clip: Clip, pitch: number, columns: number) {
   const cells = hits.map((notes, i) => {
     const beat = i * step;
     const onBeat = Math.abs(beat - Math.round(beat)) < 0.001;
-    const onBar = onBeat && Math.round(beat) % view.song.beatsPerBar === 0;
+    const onBar = onBeat && Math.abs(barStart(clip.start + beat) - (clip.start + beat)) < 0.001;
     const cell = el('div', {
       className: 'cell' + (Math.floor(beat + 0.001) % 2 ? ' shade' : '') + (onBar ? ' bar' : onBeat ? ' beat' : '')
         + (notes.length ? ' hit' : ''),

@@ -2,7 +2,7 @@
 // Things you can do from both a menu and the keyboard.
 import { send } from './bridge';
 import { deletePicked } from './notes';
-import { clipStep, clipTrack, isDrums, pickedClips, selectClip, selectedClip, snapped, view } from './view';
+import { clipTrack, isDrums, pickedClips, selectClip, selectedClip, snapToGrid, view } from './view';
 
 // true when the note editor has notes picked, so keys should act on those
 export const editingNotes = () =>
@@ -40,7 +40,7 @@ export const clipActions = {
     send('addClip', { track, start, length });
   },
   split() {
-    if (selectedClip()) send('splitClip', { clip: view.clipId, beat: snapped(view.beat, clipStep()) });
+    if (selectedClip()) send('splitClip', { clip: view.clipId, beat: snapToGrid(view.beat) });
   },
   // glues the picked note clips on one track into the first of them, the engine says if it can't
   join() {
@@ -86,7 +86,7 @@ export const clipActions = {
     const first = Math.min(...copiedClips.map(c => c.start));
     const top = Math.min(...copiedClips.map(c => c.index)), bottom = Math.max(...copiedClips.map(c => c.index));
     const down = top === bottom ? picked - top : 0;
-    const at = snapped(view.beat, clipStep());
+    const at = snapToGrid(view.beat);
 
     // a track row that's gone sends no id, and the engine says so
     const clips = copiedClips.map(c => ({ track: view.song.tracks[c.index + down]?.id ?? '', start: at + c.start - first }));

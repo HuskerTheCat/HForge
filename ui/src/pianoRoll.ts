@@ -5,7 +5,7 @@ import { drawPlayhead, scrub } from './playhead';
 import { rollTools } from './rollTools';
 import { NAMES, noteName } from './theory';
 import type { Clip, Note } from './types';
-import { redraw, snapped, view } from './view';
+import { barNumber, barStart, nextBar, redraw, snapped, view } from './view';
 
 const ROW = 16;
 const isBlack = (pitch: number) => NAMES[pitch % 12].includes('#');
@@ -179,13 +179,19 @@ function keyboard() {
   return keys;
 }
 
+// where each bar starts inside a clip that starts at this beat and is this long
+function barsIn(first: number, length: number) {
+  const starts: number[] = [];
+  for (let beat = barStart(first) < first - 0.001 ? nextBar(first) : first; beat - first < length; beat = nextBar(beat)) starts.push(beat);
+  return starts;
+}
+
 // bar numbers match the song, so they line up with the timeline above
 export function rollRuler(clip: Clip, width: number, zoom: number) {
-  const bar = view.song.beatsPerBar;
   const first = clip.start - clip.offset;
   const node = el('div', { className: 'roll-ruler', style: `width:${width}px` });
-  for (let beat = Math.ceil(first / bar) * bar; beat - first < contentLength(clip); beat += bar)
-    node.append(el('span', { textContent: String(beat / bar + 1), style: `left:${(beat - first) * zoom}px` }));
+  for (const beat of barsIn(first, contentLength(clip)))
+    node.append(el('span', { textContent: String(barNumber(beat)), style: `left:${(beat - first) * zoom}px` }));
   scrub(node, x => first + x / zoom);
   return node;
 }
@@ -195,10 +201,11 @@ function noteGrid(clip: Clip, width: number) {
   const line = (every: number, color: string) =>
     `repeating-linear-gradient(90deg, ${color} 0 1px, transparent 1px ${every * zoom}px)`;
   const grid = el('div', { className: 'grid', style: `width:${width}px;height:${128 * ROW}px` });
+  const first = clip.start - clip.offset;
   const lines = el('div', {
     className: 'grid-lines',
-    style: `background-image:${line(view.song.beatsPerBar, '#8a8a90')},${line(1, '#55555a')},${line(view.snapSize, '#37373b')}`,
-  });
+    style: `background-image:${line(1, '#55555a')},${line(view.snapSize, '#37373b')}`,
+  }, ...barsIn(first, contentLength(clip)).map(beat => el('i', { className: 'bar-line', style: `left:${(beat - first) * zoom}px` })));
 
   for (let pitch = 127; pitch >= 0; --pitch)
     grid.append(el('div', { className: 'pitch-row' + (isBlack(pitch) ? ' black' : ''), style: `top:${top(pitch)}px` }));

@@ -100,6 +100,12 @@ export function clipStep() {
   return view.clipGrid || view.song.beatsPerBar;
 }
 
+// the timeline's snap: to the grid step, or to the nearest bar when the grid is "Bar" (bars can differ in length)
+export function snapToGrid(value: number) {
+  if (!view.snap) return value;
+  return view.clipGrid ? Math.round(value / view.clipGrid) * view.clipGrid : nearestBar(value);
+}
+
 export function snapped(value: number, step: number) {
   return view.snap ? Math.round(value / step) * step : value;
 }

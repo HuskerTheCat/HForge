@@ -7,7 +7,7 @@ import { icon } from './icons';
 import { scrub, seek } from './playhead';
 import { addAudio, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
-import { barNumber, barStart, clipStep, nearestBar, nextBar, pickedClips, redraw, selectClip, snapped, toggleClip, view } from './view';
+import { barNumber, barStart, clipStep, nearestBar, nextBar, pickedClips, redraw, selectClip, snapToGrid, toggleClip, view } from './view';
 
 // what the timeline can snap to, in beats (0 = a whole bar)
 const GRIDS: [string, number][] = [['Bar', 0], ['1/4', 1], ['1/8', 0.5], ['1/16', 0.25], ['1/32', 0.125]];
@@ -80,7 +80,7 @@ function markerStrip() {
 
     flag.onpointerdown = e => {
       if (e.button !== 0) return;
-      const at = (dx: number) => Math.max(0, snapped(m.beat + dx / pxPerBeat, clipStep()));
+      const at = (dx: number) => Math.max(0, snapToGrid(m.beat + dx / pxPerBeat));
       drag(e, dx => { flag.style.left = `${at(dx) * pxPerBeat}px`; }, dx => {
         if (Math.abs(dx) < 4) seek(m.beat);
         else send('setMarker', { marker: index, beat: at(dx) });
@@ -99,7 +99,7 @@ function markerStrip() {
     strip.append(flag);
   });
 
-  const beatAt = (e: MouseEvent) => Math.max(0, snapped((e.clientX - strip.getBoundingClientRect().left) / pxPerBeat, clipStep()));
+  const beatAt = (e: MouseEvent) => Math.max(0, snapToGrid((e.clientX - strip.getBoundingClientRect().left) / pxPerBeat));
   const addAt = (beat: number) => send('addMarker', { beat, name: nextSection() });
   strip.ondblclick = e => addAt(beatAt(e));
   strip.oncontextmenu = e => {
@@ -140,7 +140,7 @@ function tempoStrip() {
     if (i > 0)
       node.onpointerdown = e => {
         if (e.button !== 0 || (e.target as HTMLElement).closest('button, input')) return;
-        const at = (dx: number) => Math.max(1, snapped(t.beat + dx / pxPerBeat, clipStep()));
+        const at = (dx: number) => Math.max(1, snapToGrid(t.beat + dx / pxPerBeat));
         drag(e, dx => { node.style.left = `${at(dx) * pxPerBeat}px`; }, dx => {
           if (Math.abs(dx) < 4) seek(t.beat);
           else send('setTempo', { beat: t.beat, to: at(dx) });
@@ -158,11 +158,11 @@ function tempoStrip() {
   const tempoAt = (beat: number) => [...song.tempos].reverse().find(t => t.beat <= beat)?.bpm ?? song.bpm;
   const addTempo = (beat: number) => send('addTempo', { beat, bpm: tempoAt(beat) });
   const addSignature = (beat: number) => send('addTimeSig', { beat, numerator: 3 });
-  strip.ondblclick = e => addTempo(Math.max(1, snapped(beatAt(e), clipStep())));
+  strip.ondblclick = e => addTempo(Math.max(1, snapToGrid(beatAt(e))));
   strip.oncontextmenu = e => {
     const beat = beatAt(e);
     contextMenu(e, [
-      ['Add tempo change here', () => addTempo(Math.max(1, snapped(beat, clipStep())))],
+      ['Add tempo change here', () => addTempo(Math.max(1, snapToGrid(beat)))],
       ['Add time signature change here', () => addSignature(nearestBar(beat))],
     ]);
   };
@@ -306,7 +306,7 @@ function fadeDrag(start: PointerEvent, clip: Clip, which: 'fadeIn' | 'fadeOut') 
   const knob = start.target as HTMLElement;
   const side = which === 'fadeIn' ? 'left' : 'right';
   const length = (dx: number) => Math.min(clip.length, Math.max(0,
-    snapped(clip.audio![which] + (which === 'fadeIn' ? dx : -dx) / view.pxPerBeat, clipStep())));
+    snapToGrid(clip.audio![which] + (which === 'fadeIn' ? dx : -dx) / view.pxPerBeat)));
 
   drag(start, dx => {
     const width = length(dx) * view.pxPerBeat;
@@ -355,16 +355,16 @@ function clipBox(clip: Clip, track: Track) {
     const lanes = () => [...document.querySelectorAll<HTMLElement>('.lane')];
 
     const grid = clipStep();
-    const newLength = (dx: number) => Math.max(grid, snapped(clip.length + dx / pxPerBeat, grid));
+    const newLength = (dx: number) => Math.max(grid, snapToGrid(clip.length + dx / pxPerBeat));
     // the left edge can't go past the end. A sound file stops at its start, notes repeat.
     const newTrim = (dx: number) => Math.max(0, clip.audio ? clip.start - clip.offset : 0,
-      Math.min(clip.start + clip.length - grid, snapped(clip.start + dx / pxPerBeat, grid)));
+      Math.min(clip.start + clip.length - grid, snapToGrid(clip.start + dx / pxPerBeat)));
     // how far the whole selection moves, in beats and in tracks
     const laneAt = (y: number) => lanes().findIndex(l => {
       const box = l.getBoundingClientRect();
       return y >= box.top && y < box.bottom;
     });
-    const shift = (dx: number) => Math.max(snapped(clip.start + dx / pxPerBeat, grid) - clip.start,
+    const shift = (dx: number) => Math.max(snapToGrid(clip.start + dx / pxPerBeat) - clip.start,
       -Math.min(...moving.map(m => m.clip.start)));
     const tracksDown = (y: number) => {
       const over = laneAt(y);
@@ -415,7 +415,7 @@ function clipBox(clip: Clip, track: Track) {
   node.oncontextmenu = e => {
     e.stopPropagation();
     view.trackId = track.id;
-    const here = snapped(clip.start + (e.clientX - node.getBoundingClientRect().left) / pxPerBeat, clipStep());
+    const here = snapToGrid(clip.start + (e.clientX - node.getBoundingClientRect().left) / pxPerBeat);
     if (!view.clipIds.has(clip.id)) { selectClip(clip.id); redraw(); }
     const label = () => document.querySelector<HTMLElement>(`.clip[data-id="${clip.id}"] > span`)!;
     contextMenu(e, [
@@ -473,7 +473,7 @@ function lane(track: Track, width: number) {
   node.onpointerdown = e => {
     if (e.button !== 0) return;
     if (e.shiftKey) return boxSelect(e);
-    seek(snapped(beatAt(e), clipStep()));
+    seek(snapToGrid(beatAt(e)));
     const switched = view.trackId !== track.id;
     view.trackId = track.id;
     if (switched) {
@@ -492,7 +492,7 @@ function lane(track: Track, width: number) {
   };
   node.oncontextmenu = e => {
     view.trackId = track.id;
-    const here = Math.max(0, snapped(beatAt(e), clipStep()));
+    const here = Math.max(0, snapToGrid(beatAt(e)));
     contextMenu(e, [
       ...(track.audio || track.frozen ? [] : [['Add clip here', () => addHere(e)] as [string, () => void]]),
       ['Paste here  (Ctrl+V)', () => { seek(here); clipActions.paste(); }],

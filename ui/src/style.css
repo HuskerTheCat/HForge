@@ -267,6 +267,7 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .pitch-row { position: absolute; left: 0; right: 0; height: 16px; border-bottom: 1px solid var(--line); z-index: -2; }
 .pitch-row.black { background: #19191a; }
 .grid-lines { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.bar-line { position: absolute; top: 0; bottom: 0; width: 1px; background: #8a8a90; }
 .note { position: absolute; height: 15px; background: var(--accent); border: 1px solid #8a4a0c; border-radius: 3px; cursor: grab; }
 .note.selected { border: 2px solid #fff; }
 .edge { position: absolute; top: 0; bottom: 0; width: 6px; max-width: 30%; cursor: ew-resize; }
