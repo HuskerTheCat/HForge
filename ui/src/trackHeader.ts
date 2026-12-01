@@ -25,9 +25,6 @@ export const addAudio = () => button('+ Add audio', () => {
   send('addAudioTrack');
 }, { className: 'add-track' });
 
-// the standard kit is number 0 in the drum bank
-export const addDrums = () => adder('+ Add drums', view.song.instruments.find(i => i.bank === 128 && i.number === 0));
-
 function open(track: Track, panel: Panel) {
   view.trackId = track.id;
   view.panel = panel;

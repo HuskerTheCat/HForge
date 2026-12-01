@@ -234,6 +234,7 @@ juce::var songState (const Song& song)
 
     return object ({ { "name", song.name() },
                      { "unsaved", song.hasUnsavedChanges() },
+                     { "saved", song.file() != juce::File() },     // has a file, so it can be renamed
                      { "canUndo", edit.getUndoManager().canUndo() },
                      { "canRedo", edit.getUndoManager().canRedo() },
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },

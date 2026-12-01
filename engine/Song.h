@@ -39,6 +39,7 @@ namespace hforge
         void open (const juce::File&);
         void save();                            // throws if it has no file yet
         void saveAs (const juce::File&);        // makes <chosen folder>/<name>/<name>.hforge
+        void rename (const juce::String&);      // renames the song's folder and file; throws if it has no file yet
 
         // For crash recovery of a song that was never saved: write a copy somewhere else without
         // touching this song, and later load that copy back as a still unsaved song.

@@ -68,10 +68,17 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
 .marker button:hover { color: #fff; }
 .marker .clip-name { width: 100px; }
 .loop-strip { position: absolute; left: 0; right: 0; top: 0; height: 24px; background: #ffffff06; cursor: crosshair; }
-.loop-region { display: none; position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: var(--accent); pointer-events: none; }
+.loop-region { display: none; position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: #8b5cf6; pointer-events: none; }
 .loop-region.on { display: block; }
+.loop-region span { position: absolute; left: 8px; right: 28px; top: 50%; transform: translateY(-50%); color: #fff; font-size: 11px;
+  font-weight: 700; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.song-name { display: flex; align-items: center; gap: 2px; }
+.song-name input { width: 280px; font-weight: 600; }
+button.song-name { flex: 1; justify-content: flex-start; background: none; font-weight: 600; }
+.folder-header:focus-within { z-index: 6; }
+button:focus:not(:focus-visible) { outline: none; }
 .loop-region button { position: absolute; right: 0; top: 0; bottom: 0; width: 26px; padding: 0; border: 0; border-radius: 0 5px 5px 0;
-  display: flex; align-items: center; justify-content: center; background: none; color: #17130f; pointer-events: auto; cursor: pointer; }
+  display: flex; align-items: center; justify-content: center; background: none; color: #fff; pointer-events: auto; cursor: pointer; }
 .loop-region button .icon, .loop-region button svg, .marker button .icon, .marker button svg { display: block; width: 14px; height: 14px; }
 .loop-region button svg { stroke-width: 2.6; }
 .loop-region button:hover { background: #0003; }

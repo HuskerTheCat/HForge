@@ -254,6 +254,30 @@ namespace
         if (a.hasProperty ("solo")) folder.setSolo ((bool) a["solo"]);
     }
 
+    // "index" counts the audio tracks outside this folder, like moveTrack. Folders don't nest,
+    // so landing in front of a track inside another folder puts it in front of that folder.
+    void moveFolder (Song& song, const juce::var& a)
+    {
+        auto& folder = findFolder (song, a);
+        auto others = te::getAudioTracks (song.edit());
+        others.removeIf ([&] (te::AudioTrack* t) { return t->getParentFolderTrack() == &folder; });
+        const int index = (int) num (a, "index");
+
+        if (index < 0 || index > others.size())
+            fail ("There's no row there");
+
+        keepColours (song);
+
+        if (index == others.size())
+            return song.edit().moveTrack (&folder, te::TrackInsertPoint::getEndOfTracks (song.edit()));
+
+        te::Track* before = others[index];
+        if (auto parent = before->getParentFolderTrack())
+            before = parent;
+
+        song.edit().moveTrack (&folder, te::TrackInsertPoint (*before, true));
+    }
+
     // "keepTracks" moves the tracks inside out to where the folder was, otherwise they go with it
     void removeFolder (Song& song, const juce::var& a)
     {
@@ -1006,6 +1030,7 @@ namespace
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
         { "moveTrack", { moveTrack } },     { "duplicateTrack", { duplicateTrack } },
         { "addFolder", { addFolder } },     { "setFolder", { setFolder } },       { "removeFolder", { removeFolder } },
+        { "moveFolder", { moveFolder } },
         { "putInFolder", { putInFolder } },
         { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
         { "record", { record } },                                                 { "stopRecording", { stopRecording } },

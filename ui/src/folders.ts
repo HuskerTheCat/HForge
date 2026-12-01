@@ -1,11 +1,11 @@
 // Folder rows on the timeline: a header that groups the tracks under it, and collapses them.
 import { send } from './bridge';
-import { button, el, iconButton } from './dom';
+import { button, drag, el, iconButton } from './dom';
 import { icon } from './icons';
 import type { Folder, Track } from './types';
 import { redraw, view } from './view';
 
-export const addFolder = () => button('+ Add folder', () => send('addFolder'), { className: 'add-track' });
+export const addFolder = () => iconButton(icon('folder'), 'Add a folder', () => send('addFolder'));
 
 export const tracksIn = (folder: Folder) => view.song.tracks.filter(t => t.folder === folder.id);
 
@@ -31,6 +31,7 @@ function folderHeader(folder: Folder) {
   };
   const name = el('input', { className: 'track-name', value: folder.name, title: 'Folder name' });
   name.onchange = () => set({ name: name.value });
+  name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
 
   return el('div', { className: 'folder-header' },
     button(open ? '▾' : '▸', toggle, { className: 'fold', title: open ? 'Collapse' : 'Expand' }),
@@ -50,8 +51,34 @@ function summary(folder: Folder, width: number) {
   return lane;
 }
 
+// Grab the folder's header anywhere that isn't a control and drag it, its tracks come along.
+// It lands after the last track header above the mouse, counting only tracks outside this folder.
+function dragToMove(header: HTMLElement, folder: Folder) {
+  header.onpointerdown = e => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, .menu')) return;
+    drag(e, (_, dy) => {
+      header.classList.add('lifted');
+      header.style.transform = `translateY(${dy}px)`;
+    }, (_, dy, up) => {
+      header.classList.remove('lifted');
+      header.style.transform = '';
+      if (Math.abs(dy) < 4) return;
+      const headers = [...document.querySelectorAll<HTMLElement>('.track-header')];
+      const outside = view.song.tracks.map((t, i) => ({ t, h: headers[i] })).filter(({ t }) => t.folder !== folder.id);
+      const above = outside.filter(({ h }) => {
+        const box = h.getBoundingClientRect();
+        return h.offsetParent !== null && box.top + box.height / 2 < up.clientY;
+      });
+      const index = above.length ? outside.indexOf(above[above.length - 1]) + 1 : 0;
+      send('moveFolder', { folder: folder.id, index });
+    });
+  };
+}
+
 export function folderRow(folder: Folder, width: number) {
-  const row = el('div', { className: 'line folder-line' }, folderHeader(folder), summary(folder, width));
+  const header = folderHeader(folder);
+  dragToMove(header, folder);
+  const row = el('div', { className: 'line folder-line' }, header, summary(folder, width));
   row.dataset.folder = folder.id;
   return row;
 }

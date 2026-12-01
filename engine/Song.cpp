@@ -182,6 +182,41 @@ void Song::saveAs (const juce::File& chosen)
     save();
 }
 
+void Song::rename (const juce::String& wanted)
+{
+    const auto to = juce::File::createLegalFileName (wanted.trim());
+
+    if (songFile == juce::File())
+        fail ("Save the song before renaming it");
+    if (to.isEmpty())
+        fail ("A song needs a name");
+    if (to == name())
+        return;
+
+    auto folder = songFile.getParentDirectory();
+
+    if (folder.getFileName() == name())
+    {
+        const auto moved = folder.getSiblingFile (to);
+
+        if (moved.exists())
+            fail ("There's already a song called " + to);
+        if (! folder.moveFileTo (moved))
+            fail ("Couldn't rename " + folder.getFullPathName());
+
+        folder = moved;
+    }
+
+    const auto renamed = folder.getChildFile (to + ".hforge");
+
+    if (renamed.exists())
+        fail ("There's already a song called " + to);
+    if (! folder.getChildFile (songFile.getFileName()).moveFileTo (renamed))
+        fail ("Couldn't rename the song file");
+
+    songFile = renamed;
+}
+
 void Song::saveCopy (const juce::File& copy)
 {
     if (auto result = copy.getParentDirectory().createDirectory(); result.failed())

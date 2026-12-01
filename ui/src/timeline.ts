@@ -5,7 +5,7 @@ import { contextMenu, drag, el, iconButton } from './dom';
 import { addFolder, folderRow, hidden } from './folders';
 import { icon } from './icons';
 import { scrub, seek } from './playhead';
-import { addAudio, addDrums, addTrack, trackHeader } from './trackHeader';
+import { addAudio, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
 import { clipStep, pickedClips, redraw, selectClip, snapped, toggleClip, view } from './view';
 
@@ -36,7 +36,7 @@ function loopStrip() {
   const region = el('div', {
     className: 'loop-region' + (song.loopOn ? ' on' : ''),
     style: `left:${song.loopStart * pxPerBeat}px;width:${(song.loopEnd - song.loopStart) * pxPerBeat}px`,
-  }, remove);
+  }, el('span', { textContent: `Loop  ${song.loopStart / bar + 1} to ${song.loopEnd / bar}` }), remove);
   const strip = el('div', { className: 'loop-strip', title: 'Drag here to set the loop, right-click to remove it' }, region,
     ...(song.loopOn ? [] : [el('em', { textContent: 'Loop: drag here to set' })]));
   strip.oncontextmenu = e => contextMenu(e, [['Remove loop', removeLoop]]);
@@ -228,8 +228,8 @@ function copyButton(clip: Clip) {
 
 function clipBox(clip: Clip, track: Track) {
   const { pxPerBeat } = view;
-  // too short for the loop button and a bit of the name: leave the button off (the right-click menu has it)
-  const narrow = clip.length * pxPerBeat < 64;
+  // too short for the loop button next to the whole name (about 7px a letter): leave the button off (the right-click menu has it)
+  const narrow = clip.length * pxPerBeat < clip.name.length * 7 + 44;
   const node = el('div', {
     className: 'clip' + (view.clipIds.has(clip.id) ? ' selected' : '') + (narrow ? ' narrow' : ''),
     style: `left:${clip.start * pxPerBeat}px;width:${clip.length * pxPerBeat}px`,
@@ -408,6 +408,7 @@ export function timeline() {
   const node = el('div', { id: 'timeline' },
     el('div', { className: 'line' },
       el('div', { className: 'corner tools' },
+        addFolder(),
         iconButton(icon('snap'), 'Snap to the grid', () => { view.snap = !view.snap; redraw(); },
           { className: view.snap ? 'on' : '' }),
         gridPicker(),
@@ -429,13 +430,16 @@ export function timeline() {
       return [...foldersAt(i, width), ...rows];
     }),
     ...foldersAt(view.song.tracks.length, width),
-    el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addDrums(), addAudio(), addFolder())),
+    el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addAudio())),
     el('div', { id: 'playhead' }),
   );
+  // the wheel pans along the song, Shift+wheel scrolls the tracks, Ctrl+wheel zooms
   node.onwheel = e => {
-    if (!e.ctrlKey) return;
+    if (e.deltaX) return;     // a touchpad swipe sideways already pans
     e.preventDefault();
-    zoomTimeline(e.deltaY < 0 ? 1.25 : 0.8);
+    if (e.ctrlKey) zoomTimeline(e.deltaY < 0 ? 1.25 : 0.8);
+    else if (e.shiftKey) node.scrollTop += e.deltaY;
+    else node.scrollLeft += e.deltaY;
   };
   return node;
 }

@@ -277,6 +277,12 @@ int main()
     song.open (dir.getChildFile ("My Song/My Song.hforge"));
     check (juce::JSON::toString (tracks (song)) == before, "reopen gives the same song");
     check (songState (song)["markers"].size() == 2 && songState (song)["markers"][1]["name"] == "Chorus", "markers get saved");
+    song.rename ("Renamed");
+    check (song.name() == "Renamed" && dir.getChildFile ("Renamed/Renamed.hforge").existsAsFile()
+             && ! dir.getChildFile ("My Song").exists(), "renaming moves the song's folder and file");
+    check (throws ([&] { song.rename ("  "); }), "a blank name errors");
+    song.save();
+    check (dir.getChildFile ("Renamed/Renamed.hforge").existsAsFile(), "and it saves under the new name");
 
     // track tools
     song.createNew();
@@ -326,6 +332,15 @@ int main()
     check (folders().size() == 0 && tracks (song).size() == 2, "or delete them with it");
     run (song, "undo");
     check (folders().size() == 1 && tracks (song).size() == 3, "undo brings the folder back");
+    run (song, "moveFolder", "{\"folder\":" + folder + ",\"index\":0}");
+    check ((int) folders()[0]["at"] == 0 && q (tracks (song)[0]["id"]) == firstTrack
+             && q (tracks (song)[0]["folder"]) == folder, "drag a folder to the top, its tracks go with it");
+    run (song, "addFolder");
+    const auto empty = q (folders()[1]["id"]);
+    run (song, "moveFolder", "{\"folder\":" + empty + ",\"index\":1}");
+    check (q (folders()[0]["id"]) == folder && q (folders()[1]["id"]) == empty && (int) folders()[1]["at"] == 1,
+           "an empty folder moves too, and lands outside the other folder");
+    check (throws ([&] { run (song, "moveFolder", "{\"folder\":" + empty + ",\"index\":9}"); }), "moving a folder off the end errors");
 
     // changing the sound, and undoing it
     song.createNew();

@@ -26,7 +26,9 @@ MainView::MainView() : browser (browserOptions())
 {
     addAndMakeVisible (browser);
     browser.goToURL (Browser::getResourceProviderRoot());
-    setSize (1400, 850);
+    // most of the screen, so it opens roomy without covering everything
+    const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+    setSize (screen.getWidth() * 9 / 10, screen.getHeight() * 9 / 10);
     startTimerHz (30);
 
     if (recoveryFile().existsAsFile())
@@ -200,6 +202,7 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "newSong")        return ifSafeToDiscard ([this] { song.createNew(); });
     if (command == "save")           return save ([] {});
     if (command == "listSongs")      return sendSongs();
+    if (command == "renameSong")     return song.rename (args["name"].toString());
     if (command == "addSongFolder")
         return changeSongFolders ([&] (SongFolders& f) { f.add (args["name"].toString()); });
     if (command == "renameSongFolder")
