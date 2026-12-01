@@ -1,6 +1,7 @@
 #include "MainView.h"
 #include "Commands.h"
 #include "Instruments.h"
+#include "Loops.h"
 #include "Plugins.h"
 #include "Samples.h"
 #include "SongFolders.h"
@@ -253,6 +254,13 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     {
         hforge::samplesFolder().createDirectory();
         hforge::samplesFolder().startAsProcess();
+        return;
+    }
+
+    if (command == "openLoops")
+    {
+        hforge::loopsFolder().createDirectory();
+        hforge::loopsFolder().startAsProcess();
         return;
     }
 

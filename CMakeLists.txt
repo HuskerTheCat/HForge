@@ -54,6 +54,7 @@ add_library(hforge_engine INTERFACE)
 target_sources(hforge_engine INTERFACE
     engine/Song.cpp
     engine/AudioPeaks.cpp
+    engine/Loops.cpp
     engine/Samples.cpp
     engine/Levels.cpp
     engine/MicCalibration.cpp

@@ -19,7 +19,6 @@ const CATEGORIES = ['Favorites', 'Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 
 const FONT_CATEGORY: Record<string, string> = {
   'SpanishClassicalGuitar-20190618.sf2': 'Guitar',
   'Clarinet-20190818.sf2': 'Woodwind',
-  'MuldjordKit-20201018.sf2': 'Drums',
 };
 
 function family(i: Instrument) {

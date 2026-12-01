@@ -3,6 +3,7 @@
 #include "Effects.h"
 #include "HumNotes.h"
 #include "Instruments.h"
+#include "Loops.h"
 #include "MidiTools.h"
 #include "Plugins.h"
 #include "SongState.h"
@@ -166,7 +167,26 @@ namespace
     {
         auto picked = need (a, "track").toString().isEmpty() ? nullptr : &findTrack (song, a);
         song.importAudio (picked != nullptr && ! playsNotes (*picked) ? picked : nullptr,
-                          juce::File (need (a, "file").toString()), atLeast (a, "start", 0));
+                          juce::File (need (a, "file").toString()), atLeast (a, "start", 0), 0);
+    }
+
+    // like importAudio, but from the loops folder, stretched to the song's tempo when the loop says its own
+    void addLoop (Song& song, const juce::var& a)
+    {
+        const auto& loop = findLoop (need (a, "loop").toString());
+        auto picked = need (a, "track").toString().isEmpty() ? nullptr : &findTrack (song, a);
+        song.importAudio (picked != nullptr && ! playsNotes (*picked) ? picked : nullptr,
+                          loop.file, atLeast (a, "start", 0), loop.bpm);
+    }
+
+    void previewLoopCommand (Song& song, const juce::var& a)
+    {
+        previewLoop (song.edit().engine, findLoop (need (a, "loop").toString()));
+    }
+
+    void stopLoopPreviewCommand (Song&, const juce::var&)
+    {
+        stopLoopPreview();
     }
 
     void record (Song& song, const juce::var& a)
@@ -1261,3 +1281,5 @@ void runCommand (Song& song, const juce::String& name, const juce::var& args)
         song.markChanged();
 }
 }
+        { "addLoop", { addLoop } },
+        { "previewLoop", { previewLoopCommand, Kind::transport } },  { "stopLoopPreview", { stopLoopPreviewCommand, Kind::transport } },

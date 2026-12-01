@@ -43,6 +43,9 @@ export interface Folder { id: string; name: string; mute: boolean; solo: boolean
 
 export interface Instrument { id: string; name: string; font: string; bank: number; number: number }
 
+// bpm is 0 when the file name doesn't say
+export interface Loop { id: string; name: string; group: string; bpm: number }
+
 export interface SongState {
   name: string; unsaved: boolean; saved: boolean; canUndo: boolean; canRedo: boolean;
   bpm: number; beatsPerBar: number; masterVolume: number; masterEffects: Effect[]; metronome: boolean;
@@ -50,7 +53,7 @@ export interface SongState {
   loopOn: boolean; loopStart: number; loopEnd: number;
   markers: { beat: number; name: string }[];
   folders: Folder[];
-  instruments: Instrument[]; instrumentError: string; tracks: Track[];
+  instruments: Instrument[]; instrumentError: string; loops: Loop[]; tracks: Track[];
   audioError?: string;
   effectTypes: { type: string; name: string; group: string }[];
 }

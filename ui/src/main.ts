@@ -37,7 +37,7 @@ function draw() {
   if (view.home) { root.replaceChildren(home()); return; }
 
   const timelineAt = scrollOf('timeline'), rollAt = scrollOf('roll-scroll'), listAt = scrollOf('instrument-list');
-  const categoriesAt = scrollOf('instrument-categories');
+  const categoriesAt = scrollOf('instrument-categories'), loopListAt = scrollOf('loop-list');
   const effectsAt = scrollOf('effects'), libraryAt = scrollOf('library-list');
   const toolsAt = document.querySelector('.roll-tools')?.scrollTop ?? 0;
 
@@ -52,6 +52,7 @@ function draw() {
   restore('timeline', timelineAt);
   restore('instrument-list', listAt);
   restore('instrument-categories', categoriesAt);
+  restore('loop-list', loopListAt);
   restore('effects', effectsAt);
   restore('library-list', libraryAt);
   const tools = document.querySelector('.roll-tools');

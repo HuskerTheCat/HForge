@@ -4,6 +4,7 @@
 #include "Effects.h"
 #include "Instruments.h"
 #include "Plugins.h"
+#include "Loops.h"
 #include "Samples.h"
 
 namespace hforge
@@ -220,6 +221,11 @@ juce::var songState (const Song& song)
                               { "bank", -1 }, { "number", -1 } }));
 
     // "at" is how many tracks come before the folder, its own tracks follow it
+    juce::Array<juce::var> loopList;
+
+    for (auto& l : loops())
+        loopList.add (object ({ { "id", l.id }, { "name", l.name }, { "group", l.group }, { "bpm", l.bpm } }));
+
     juce::Array<juce::var> folders;
     int at = 0;
 
@@ -274,3 +280,4 @@ juce::var transportState (Song& song)
                      { "levels", song.levels().take (edit) } });
 }
 }
+                     { "loops", loopList },

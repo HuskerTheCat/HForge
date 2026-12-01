@@ -323,7 +323,7 @@ te::AudioTrack& Song::addAudioTrack()
     return *track;
 }
 
-void Song::importAudio (te::AudioTrack* track, const juce::File& source, double startBeat)
+te::WaveAudioClip& Song::importAudio (te::AudioTrack* track, const juce::File& source, double startBeat, double fileBpm)
 {
     if (songFile == juce::File())
         fail ("Save the song first, then import audio");
@@ -355,9 +355,20 @@ void Song::importAudio (te::AudioTrack* track, const juce::File& source, double 
     if (track == nullptr)
         track = &addAudioTrack();
 
-    if (te::insertWaveClip (*track, copy.getFileNameWithoutExtension(), copy, { .time = { start, length } },
-                            te::DeleteExistingClips::yes) == nullptr)     // it covers whatever was there
+    auto clip = te::insertWaveClip (*track, copy.getFileNameWithoutExtension(), copy, { .time = { start, length } },
+                                    te::DeleteExistingClips::yes);     // it covers whatever was there
+
+    if (clip == nullptr)
         fail ("Couldn't add the clip");
+
+    if (fileBpm > 0)
+    {
+        clip->getLoopInfo().setBpm (fileBpm, clip->getAudioFile().getInfo());
+        clip->setAutoTempo (true);
+        clip->setLength (te::TimeDuration::fromSeconds (length.inSeconds() * fileBpm / current->tempoSequence.getTempo (0)->getBpm()), true);
+    }
+
+    return *clip;
 }
 
 void Song::startRecording (te::AudioTrack& track)

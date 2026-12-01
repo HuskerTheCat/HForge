@@ -14,5 +14,6 @@ export function sideRail() {
   return el('nav', { id: 'rail' },
     open('instrument', icon('note'), 'Instruments'),
     open('effects', el('b', { textContent: 'Fx' }), 'Effects'),
-    open('chords', icon('keys'), 'Chords'));
+    open('chords', icon('keys'), 'Chords'),
+    open('loops', icon('loop'), 'Loops'));
 }

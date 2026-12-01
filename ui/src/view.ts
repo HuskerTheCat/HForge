@@ -1,7 +1,7 @@
 // Things that only matter to the screen. The song itself lives in the engine.
 import type { Clip, SavedSong, SongState, Track } from './types';
 
-export type Panel = '' | 'instrument' | 'chords' | 'effects' | 'roll' | 'master';
+export type Panel = '' | 'instrument' | 'chords' | 'effects' | 'roll' | 'master' | 'loops';
 
 export const view = {
   song: undefined as unknown as SongState,
@@ -37,6 +37,7 @@ export const view = {
   search: '',                 // instrument search box
   family: '',                 // instrument category picked on the left
   effectSearch: '',           // effects library search box
+  loopGroup: '',              // loops panel folder picked on the left, '' is the first one
   effectCategory: '',         // effects library category chip, '' is All
   libraryOpen: true,          // the effects library on the right side of the screen
   lanesOpen: new Set<string>(),              // tracks showing automation

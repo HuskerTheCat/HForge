@@ -2,6 +2,7 @@
 #include "Automation.h"
 #include "HumNotes.h"
 #include "Instruments.h"
+#include "Loops.h"
 #include "PitchDetector.h"
 #include "Plugins.h"
 #include "Samples.h"
@@ -1206,6 +1207,14 @@ int main (int argc, char** argv)
     song.saveAs (dir.getChildFile ("Freeze Copy.hforge"));
     song.open (dir.getChildFile ("Freeze Copy").getChildFile ("Freeze Copy.hforge"));
     check ((bool) tracks (song)[0]["frozen"] && difference (live, sound ("copied.wav")) < 0.02f, "save as brings the frozen sound along");
+    // a loop that says its tempo is stretched to the song's tempo
+    check (bpmInName ("Dance Loop 01 - 120BPM - Am") == 120 && bpmInName ("beat 98 bpm") == 98 && bpmInName ("Piano loop") == 0,
+           "the tempo comes from the loop's file name");
+    song.createNew();
+    song.saveAs (dir.getChildFile ("Loop Song.hforge"));
+    song.importAudio (nullptr, tone, 0, 60);        // one second at 60 BPM, whatever tempo the song is at
+    check (near (clips (song, 0)[0]["length"], 1), "a loop is stretched to the song tempo");
+
 
     run (song, "freezeTrack", freezeArgs (false));
     check (! (bool) tracks (song)[0]["frozen"], "unfreeze");

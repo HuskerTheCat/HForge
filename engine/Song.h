@@ -68,7 +68,8 @@ namespace hforge
 
         // Copies the file into the song's audio folder and puts it on the track, or on a new audio track
         // when the track is null. The song has to be saved first so there's a folder to copy into.
-        void importAudio (te::AudioTrack*, const juce::File&, double startBeat);
+        // When the file's own tempo is given (more than 0) it's stretched to the song's tempo and follows it.
+        te::WaveAudioClip& importAudio (te::AudioTrack*, const juce::File&, double startBeat, double fileBpm);
 
         // Records the default microphone onto the track from the playhead until stopRecording,
         // which turns the take into a clip. Like importAudio it needs the song saved, the take
