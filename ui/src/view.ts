@@ -31,6 +31,8 @@ export const view = {
   search: '',                 // instrument search box
   family: '',                 // instrument category picked on the left
   effectSearch: '',           // effects library search box
+  effectCategory: '',         // effects library category chip, '' is All
+  libraryOpen: true,          // the effects library on the right side of the screen
   lanesOpen: new Set<string>(),              // tracks showing automation
   extraLanes: new Map<string, string[]>(),   // lanes added but with no line drawn yet
   trackHeights: new Map<string, number>(),   // rows dragged taller or shorter, in pixels

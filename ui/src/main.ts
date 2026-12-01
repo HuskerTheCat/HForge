@@ -1,6 +1,7 @@
 import { pickPendingClips } from './actions';
 import { listen, send } from './bridge';
 import { el } from './dom';
+import { effectsLibrary } from './effects';
 import { home } from './home';
 import { drawMeters } from './meters';
 import { panel } from './panel';
@@ -36,17 +37,20 @@ function draw() {
   if (view.home) { root.replaceChildren(home()); return; }
 
   const timelineAt = scrollOf('timeline'), rollAt = scrollOf('roll-scroll'), listAt = scrollOf('instrument-list');
-  const effectsAt = scrollOf('effects');
+  const effectsAt = scrollOf('effects'), libraryAt = scrollOf('library-list');
   const toolsAt = document.querySelector('.roll-tools')?.scrollTop ?? 0;
 
   const middle = el('div', { id: 'middle' }, timeline(), sideRail());
-  root.replaceChildren(topBar(), middle, ...(view.panel ? [panel(view.panel)] : []), transportBar());
+  const workspace = el('div', { id: 'workspace' }, middle, ...(view.panel ? [panel(view.panel)] : []));
+  const library = view.panel === 'effects' && view.libraryOpen ? [effectsLibrary()] : [];
+  root.replaceChildren(topBar(), el('div', { id: 'body' }, workspace, ...library), transportBar());
   for (const warning of [view.song.audioError, view.song.instrumentError])
     if (warning) root.prepend(el('div', { className: 'warning', textContent: warning }));
 
   restore('timeline', timelineAt);
   restore('instrument-list', listAt);
   restore('effects', effectsAt);
+  restore('library-list', libraryAt);
   const tools = document.querySelector('.roll-tools');
   if (tools) tools.scrollTop = toolsAt;
 

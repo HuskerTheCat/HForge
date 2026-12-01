@@ -237,18 +237,28 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 
 .corner .add-track { flex: 1; }
 
-#effects { flex: 1; display: flex; min-height: 0; }
+#effects { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .chain { flex: 1; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; overflow: auto; }
 .chain > * { flex: none; border-left: 3px solid transparent; }
 .chain > .drop-before { border-left-color: var(--accent); }
 .drop-here { width: 260px; align-self: stretch; display: grid; place-items: center; font-size: 15px; color: var(--dim); border: 1px dashed var(--line); border-radius: 14px; }
-.library { width: 360px; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--panel); border-left: 1px solid var(--line); font-size: 15px; }
-.library > strong { font-size: 17px; }
-.library input { font-size: 15px; padding: 8px 12px; }
-.library-list { flex: 1; overflow: auto; }
-.library-list h4 { margin-top: 12px; font-size: 13px; }
-.library-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--raised); margin-bottom: 6px; cursor: grab; }
-.library-item .icon svg { width: 24px; height: 24px; color: var(--accent); }
+#body { flex: 1; display: flex; min-height: 0; }
+#workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.library-open { margin: 10px 14px 0; align-self: flex-start; }
+#library { width: 400px; flex: none; display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 14px 16px; background: var(--panel); border-left: 1px solid var(--line); font-size: 15px; }
+.library-head { display: flex; align-items: center; justify-content: space-between; }
+.library-head strong { font-size: 18px; }
+#library input { font-size: 15px; padding: 9px 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { padding: 5px 12px; border-radius: 16px; font-size: 13px; }
+#library-list { flex: 1; overflow: auto; }
+#library-list h4 { margin-top: 12px; font-size: 13px; }
+#library.single h4 { display: none; }
+.library-item { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 12px; background: var(--raised); margin-bottom: 6px; cursor: grab; }
+.library-item .tile { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--bg); }
+.library-item .tile svg { width: 28px; height: 28px; color: var(--accent); }
+.library-item b { display: block; font-size: 15px; }
+.library-item small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--dim); }
 .library-item:hover { outline: 1px solid var(--accent); }
 .effect { width: 340px; font-size: 15px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; padding: 14px 16px; }
 .effect .open { width: 100%; margin-top: 8px; padding: 8px; }

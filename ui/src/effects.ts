@@ -1,10 +1,10 @@
 // The effects tab: the track's chain on the left (sound runs through it left to right)
 // and the library on the right. Drag from the library into the chain, or drag cards to reorder.
 import { send } from './bridge';
-import { button, el, slider } from './dom';
+import { button, el, iconButton, slider } from './dom';
 import { effectIcon, icon } from './icons';
 import type { Effect, EffectSetting, Track } from './types';
-import { selectedTrack, view } from './view';
+import { redraw, selectedTrack, view } from './view';
 
 function readable(v: number, format: string) {
   if (format === 'percent') return `${Math.round(v * 100)}%`;
@@ -86,38 +86,112 @@ function chainRow(track: Track) {
   return chain;
 }
 
-function library() {
+// one line on what each built in effect does, shown in the library
+const BLURBS: Record<string, string> = {
+  'Reverb': 'Real spaces, tight room to big hall.',
+  'Big reverb': 'Huge, lush spaces.',
+  'Small room': 'Tight rooms, from closet to hall.',
+  'Plate': 'Smooth, bright plate reverb.',
+  'Delay': 'Echoes that repeat and fade.',
+  'Tape echo': 'Echoes with that old tape feel.',
+  'EQ': 'Bass, mids, treble. Adjust all to taste.',
+  'Low-pass': 'Cuts the highs for a darker sound.',
+  'High-pass': 'Cuts the lows to thin a sound out.',
+  'Resonant filter': 'A filter with a ringing peak at the cutoff.',
+  'Band filter': 'Cuts lows and highs together, like an old radio.',
+  'Tone tilt': 'Tilts the whole sound brighter or darker.',
+  'Compressor': 'Evens out loud and quiet parts.',
+  'Glue compressor': 'Gentle squeeze that holds a sound together.',
+  'Heavy compressor': 'Strong, punchy squeeze.',
+  'Pop compressor': 'Fast squeeze that tames sharp pops.',
+  'De-esser': 'Softens harsh S sounds in vocals.',
+  'Loudener': 'Makes things louder without clipping.',
+  'Drum slam': 'Big, punchy squash for drums.',
+  'Voice polish': 'Smooth, present voices.',
+  'Leveler': 'Smooths out volume jumps.',
+  'Chorus': 'Thickens a sound with a little wobble.',
+  'Ensemble chorus': 'Rich, lush, many-voices chorus.',
+  'Ensemble': 'Thick string-machine ensemble.',
+  'Phaser': 'Sweeping, swirling movement.',
+  'Vibrato': 'Wobbles the pitch up and down.',
+  'Tremolo': 'Wobbles the volume up and down.',
+  'Melt': 'Wobbly, melting, seasick pitch.',
+  'Tape': 'Warm tape sound with a little wobble.',
+  'Tape machine': 'A full tape deck: tone, wobble and drive.',
+  'Vinyl': 'Dusty record-player sound.',
+  'Saturation': 'Gentle warmth and weight.',
+  'Distortion': 'Adds grit, warmth, or bite.',
+  'Tube': 'Warm, glowing valve sound.',
+  'Analog desk': 'Vintage mixing desk glue and drive.',
+  'Crunch': 'Sharp, crunchy edge.',
+  'Muscle': 'Adds weight and body.',
+  'Fatten': 'Makes thin sounds thicker.',
+  'Bass boost': 'Adds deep low end.',
+  'Bass amp': 'A bass amp with tone controls.',
+  'Bite': 'Adds sharp, clear bite.',
+  'Lo-fi': 'Crunchy old-sampler sound.',
+  'Widener': 'Makes a sound wider in the speakers.',
+  'Distance': 'Pushes a sound further away.',
+};
+
+function blurbFor(name: string, isPlugin: boolean) {
+  if (isPlugin) return 'A VST3 plugin on this computer.';
+  if (!(name in BLURBS)) throw new Error(`No description for the effect ${name}`);
+  return BLURBS[name];
+}
+
+// The right side of the screen, top bar to transport bar. Built in main.ts next to the editor.
+export function effectsLibrary() {
   const types = view.song.effectTypes;
-  const list = el('div', { className: 'library-list' }, ...[...new Set(types.map(t => t.group))].map(group =>
-    el('div', { className: 'family' }, el('h4', { textContent: group }),
+  const groups = [...new Set(types.map(t => t.group))];
+  const category = groups.includes(view.effectCategory) ? view.effectCategory : '';
+
+  const chips = el('div', { className: 'chips' }, ...['All', ...groups].map(name =>
+    button(name, () => { view.effectCategory = name === 'All' ? '' : name; redraw(); },
+      { className: (category || 'All') === name ? 'on' : '' })));
+
+  const families = groups.map(group => ({
+    group,
+    node: el('div', { className: 'family' }, el('h4', { textContent: group }),
       ...types.filter(t => t.group === group).map(t => {
+        const plugin = t.group === 'VST3 plugins';
         const item = el('div', { className: 'library-item', draggable: true },
-          iconFor(t.name, t.group === 'VST3 plugins'), el('span', { textContent: t.name }));
+          el('span', { className: 'tile' }, iconFor(t.name, plugin)),
+          el('div', {}, el('b', { textContent: t.name }), el('small', { textContent: blurbFor(t.name, plugin) })));
         item.ondragstart = e => e.dataTransfer!.setData('text/plain', `add:${t.type}`);
         return item;
-      }))));
+      })),
+  }));
+  const list = el('div', { id: 'library-list' }, ...families.map(f => f.node));
 
-  const search = el('input', { type: 'text', placeholder: 'Search effects…', value: view.effectSearch });
+  const search = el('input', { type: 'text', placeholder: 'Search by name or what it does…', value: view.effectSearch });
   // hide things in place so the box keeps focus while you type
   const filter = () => {
     const want = view.effectSearch.trim().toLowerCase();
-    for (const family of list.querySelectorAll<HTMLElement>('.family')) {
+    for (const { group, node } of families) {
       let any = false;
-      for (const item of family.querySelectorAll<HTMLElement>('.library-item')) {
+      for (const item of node.querySelectorAll<HTMLElement>('.library-item')) {
         item.hidden = !item.textContent!.toLowerCase().includes(want);
         any ||= !item.hidden;
       }
-      family.hidden = !any;
+      node.hidden = !any || (category !== '' && group !== category);
     }
   };
   search.oninput = () => { view.effectSearch = search.value; filter(); };
   filter();
 
-  return el('aside', { className: 'library' }, el('strong', { textContent: 'Effects library' }), search, list);
+  return el('aside', { id: 'library', className: category ? 'single' : '' },
+    el('div', { className: 'library-head' },
+      el('strong', { textContent: 'Effects library' }),
+      iconButton(icon('close'), 'Close the library', () => { view.libraryOpen = false; redraw(); })),
+    search, chips, list);
 }
 
 export function effectsRack() {
   const track = selectedTrack();
   if (!track) return el('p', { textContent: 'Pick a track first.' });
-  return el('div', { id: 'effects' }, chainRow(track), library());
+  return el('div', { id: 'effects' },
+    ...(view.libraryOpen ? [] : [button('Open effects library', () => { view.libraryOpen = true; redraw(); },
+      { className: 'library-open' })]),
+    chainRow(track));
 }

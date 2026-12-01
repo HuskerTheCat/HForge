@@ -56,6 +56,22 @@ const EFFECT_PATHS: Record<string, string> = {
   'Melt': '<path d="M12 3c4 6 6 8 6 11a6 6 0 0 1-12 0c0-3 2-5 6-11z"/>',
   'Low-pass': '<path d="M3 8h9c4 0 5 8 9 8"/>',
   'High-pass': '<path d="M3 16c4 0 5-8 9-8h9"/>',
+  'Plate': '<rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 9l4-4M4 15l9-10M9 19l10-10M15 19l5-5"/>',
+  'Resonant filter': '<path d="M3 16h6c1-8 3-10 4-10s3 2 4 10h4"/>',
+  'Band filter': '<path d="M3 18c4 0 5-12 9-12s5 12 9 12"/>',
+  'Tone tilt': '<path d="M4 17L20 7M4 17h6M20 7h-6"/>',
+  'Loudener': '<path d="M4 9h4l5-4v14l-5-4H4zM16 8c2 2 2 6 0 8M19 5c4 4 4 10 0 14"/>',
+  'Drum slam': '<ellipse cx="12" cy="10" rx="8" ry="3"/><path d="M4 10v7c0 2 3.6 3 8 3s8-1 8-3v-7M17 3l-4 5"/>',
+  'Voice polish': '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  'Leveler': '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2"/><circle cx="14" cy="12" r="2"/><circle cx="10" cy="17" r="2"/>',
+  'Ensemble': '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-4 2-6 5-6s5 2 5 6M11 20c0-4 2-6 5-6s5 2 5 6"/>',
+  'Muscle': '<path d="M3 10v4M6 8v8M18 8v8M21 10v4M6 12h12"/>',
+  'Tape machine': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="9" cy="12" r="2.5"/><circle cx="15" cy="12" r="2.5"/>',
+  'Vinyl': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 6a6 6 0 0 1 6 6"/>',
+  'Fatten': '<path d="M4 8h16M4 12h16M4 16h16" stroke-width="3.2"/>',
+  'Bass boost': '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  'Bass amp': '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M8 7h.01M12 7h.01M16 7h.01" stroke-width="3"/>',
+  'Bite': '<path d="M3 8l3 6 3-6 3 6 3-6 3 6 3-6"/>',
 };
 
 function draw(paths: string) {

@@ -24,7 +24,11 @@ void registerEffects (te::Engine& engine)
                   te::AirWindowsMV, te::AirWindowsTapeDelay, te::AirWindowsWider, te::AirWindowsVibrato,
                   te::AirWindowsTremolo, te::AirWindowsLowpass2, te::AirWindowsHighpass2, te::AirWindowsHardVacuum,
                   te::AirWindowsDesk4, te::AirWindowsFracture, te::AirWindowsChorusEnsemble, te::AirWindowsMelt,
-                  te::AirWindowsDistance2, te::AirWindowsPocketVerbs> (engine.getPluginManager());
+                  te::AirWindowsDistance2, te::AirWindowsPocketVerbs, te::AirWindowsCojones, te::AirWindowsIronOxide5,
+                  te::AirWindowsToVinyl4, te::AirWindowsTapeFat, te::AirWindowsFloor, te::AirWindowsNonlinearSpace,
+                  te::AirWindowsBassDrive, te::AirWindowsBite, te::AirWindowsLoud, te::AirWindowsDrumSlam,
+                  te::AirWindowsHolt, te::AirWindowsCapacitor, te::AirWindowsToneSlant, te::AirWindowsEnsemble,
+                  te::AirWindowsPodcast, te::AirWindowsPyewacket> (engine.getPluginManager());
 }
 
 const std::vector<EffectType>& effectTypes()
@@ -33,19 +37,19 @@ const std::vector<EffectType>& effectTypes()
 
     static const std::vector<EffectType> types
     {
-        { te::ReverbPlugin::xmlTypeName, "Reverb", "Basics", {
+        { te::ReverbPlugin::xmlTypeName, "Reverb", "Reverb", {
             { id::roomSize, "Room size", 0.0f, 1.0f, 0.5f, "percent" },
             { id::damp,     "Damping",   0.0f, 1.0f, 0.5f, "percent" },
             { id::wet,      "Reverb",    0.0f, 1.0f, 0.33f, "percent" },
             { id::dry,      "Original",  0.0f, 1.0f, 0.5f, "percent" },
             { id::width,    "Width",     0.0f, 1.0f, 1.0f, "percent" } } },
 
-        { te::DelayPlugin::xmlTypeName, "Delay", "Basics", {
+        { te::DelayPlugin::xmlTypeName, "Delay", "Delay", {
             { id::length,   "Time",      20.0f, 1000.0f, 300.0f, "ms" },
             { id::feedback, "Repeats",   -30.0f, 0.0f, -8.0f, "db" },
             { id::mix,      "Mix",       0.0f, 1.0f, 0.3f, "percent" } } },
 
-        { te::EqualiserPlugin::xmlTypeName, "EQ", "Basics", {
+        { te::EqualiserPlugin::xmlTypeName, "EQ", "EQ and filters", {
             { id::loGain,   "Bass",      -20.0f, 20.0f, 0.0f, "db" },
             { id::midGain1, "Mid",       -20.0f, 20.0f, 0.0f, "db" },
             { id::hiGain,   "Treble",    -20.0f, 20.0f, 0.0f, "db" },
@@ -53,47 +57,47 @@ const std::vector<EffectType>& effectTypes()
             { id::midFreq1, "Mid at",    200.0f, 8000.0f, 1500.0f, "hz" },
             { id::hiFreq,   "Treble at", 2000.0f, 18000.0f, 6000.0f, "hz" } } },
 
-        { te::CompressorPlugin::xmlTypeName, "Compressor", "Basics", {
+        { te::CompressorPlugin::xmlTypeName, "Compressor", "Dynamics", {
             { id::threshold, "Threshold", 0.01f, 1.0f, 0.1f, "gain" },
             { id::ratio,     "Ratio",     0.05f, 0.95f, 0.35f, "ratio" },
             { id::attack,    "Attack",    0.3f, 200.0f, 20.0f, "ms" },
             { id::release,   "Release",   10.0f, 300.0f, 100.0f, "ms" },
             { id::outputDb,  "Output",    -10.0f, 24.0f, 0.0f, "db" } } },
 
-        { te::ChorusPlugin::xmlTypeName, "Chorus", "Basics", {
+        { te::ChorusPlugin::xmlTypeName, "Chorus", "Modulation", {
             { id::depthMs,       "Depth", 0.1f, 10.0f, 3.0f, "ms" },
             { id::speedHz,       "Speed", 0.1f, 10.0f, 1.0f, "hz" },
             { id::width,         "Width", 0.0f, 1.0f, 0.5f, "percent" },
             { id::mixProportion, "Mix",   0.0f, 1.0f, 0.5f, "percent" } } },
 
-        { te::PhaserPlugin::xmlTypeName, "Phaser", "Basics", {
+        { te::PhaserPlugin::xmlTypeName, "Phaser", "Modulation", {
             { id::depth,    "Depth",    0.0f, 8.0f, 5.0f, "" },
             { id::rate,     "Speed",    0.05f, 2.0f, 0.4f, "hz" },
             { id::feedback, "Feedback", 0.0f, 0.95f, 0.7f, "percent" } } },
 
         // Airwindows, by Chris Johnson
-        { te::AirWindowsToTape5::xmlTypeName, "Tape", "Tape and drive", {
+        { te::AirWindowsToTape5::xmlTypeName, "Tape", "Distortion and tape", {
             knob ("louder", "Drive", 0.5f), knob ("softer", "Soften", 0.3f), knob ("fatter", "Fatten", 0.3f),
             knob ("flutter", "Wobble", 0.1f), knob ("output", "Output", 0.8f) } },
 
-        { te::AirWindowsDensity::xmlTypeName, "Saturation", "Tape and drive", {
+        { te::AirWindowsDensity::xmlTypeName, "Saturation", "Distortion and tape", {
             knob ("density", "Drive", 0.5f), knob ("highpass", "Low cut", 0.0f), knob ("outlevel", "Output", 0.8f) } },
 
-        { te::AirWindowsDrive::xmlTypeName, "Distortion", "Tape and drive", {
+        { te::AirWindowsDrive::xmlTypeName, "Distortion", "Distortion and tape", {
             knob ("drive", "Drive", 0.7f), knob ("highpass", "Low cut", 0.0f), knob ("outlevel", "Output", 0.7f) } },
 
-        { te::AirWindowsDeRez2::xmlTypeName, "Lo-fi", "Tape and drive", {
+        { te::AirWindowsDeRez2::xmlTypeName, "Lo-fi", "Distortion and tape", {
             knob ("rate", "Sample rate", 0.35f), knob ("rez", "Bit depth", 0.4f) } },
 
-        { te::AirWindowsHardVacuum::xmlTypeName, "Tube", "Tape and drive", {
+        { te::AirWindowsHardVacuum::xmlTypeName, "Tube", "Distortion and tape", {
             knob ("drive", "Drive", 0.4f), knob ("warmth", "Warmth", 0.4f), knob ("aura", "Sparkle", 0.3f),
             knob ("output", "Output", 1.0f) } },
 
-        { te::AirWindowsDesk4::xmlTypeName, "Analog desk", "Tape and drive", {
+        { te::AirWindowsDesk4::xmlTypeName, "Analog desk", "Distortion and tape", {
             knob ("overdrive", "Drive", 0.5f), knob ("hichoke", "Soften highs", 0.3f), knob ("powersag", "Sag", 0.3f),
             knob ("frequency", "Tone", 0.54f), knob ("outputtrim", "Output", 0.84f) } },
 
-        { te::AirWindowsFracture::xmlTypeName, "Crunch", "Tape and drive", {
+        { te::AirWindowsFracture::xmlTypeName, "Crunch", "Distortion and tape", {
             knob ("drive", "Drive", 0.5f), knob ("fracture", "Edge", 0.5f), knob ("outlvl", "Output", 0.8f) } },
 
         { te::AirWindowsButterComp2::xmlTypeName, "Glue compressor", "Dynamics", {
@@ -108,45 +112,100 @@ const std::vector<EffectType>& effectTypes()
         { te::AirWindowsDeEss::xmlTypeName, "De-esser", "Dynamics", {
             knob ("intense", "Amount", 0.5f), knob ("maxds", "Max cut", 0.5f), knob ("freq", "Tone", 0.5f) } },
 
-        { te::AirWindowsMV::xmlTypeName, "Big reverb", "Space", {
+        { te::AirWindowsMV::xmlTypeName, "Big reverb", "Reverb", {
             knob ("depth", "Size", 0.6f), knob ("bright", "Brightness", 0.5f), knob ("regen", "Tail", 0.5f),
             { id::wet, "Reverb", 0.0f, 1.0f, 0.35f, "percent" },
             { id::dry, "Original", 0.0f, 1.0f, 1.0f, "percent" } } },
 
-        { te::AirWindowsTapeDelay::xmlTypeName, "Tape echo", "Space", {
+        { te::AirWindowsTapeDelay::xmlTypeName, "Tape echo", "Delay", {
             knob ("delay", "Time", 0.5f), knob ("feedbak", "Repeats", 0.4f), knob ("wet", "Echo", 0.4f),
             knob ("dry", "Original", 1.0f) } },
 
-        { te::AirWindowsWider::xmlTypeName, "Widener", "Space", {
+        { te::AirWindowsWider::xmlTypeName, "Widener", "Stereo and space", {
             knob ("width", "Width", 0.7f), knob ("center", "Center", 0.5f) } },
 
-        { te::AirWindowsDistance2::xmlTypeName, "Distance", "Space", {
+        { te::AirWindowsDistance2::xmlTypeName, "Distance", "Stereo and space", {
             knob ("atmosph", "Air", 0.85f), knob ("darken", "Darken", 0.7f) } },
 
-        { te::AirWindowsPocketVerbs::xmlTypeName, "Small room", "Space", {
+        { te::AirWindowsPocketVerbs::xmlTypeName, "Small room", "Reverb", {
             knob ("type", "Room type", 0.3f), knob ("size", "Size", 0.5f), knob ("gating", "Cut tail", 0.0f),
             { id::wet, "Reverb", 0.0f, 1.0f, 0.5f, "percent" },
             { id::dry, "Original", 0.0f, 1.0f, 1.0f, "percent" } } },
 
-        { te::AirWindowsVibrato::xmlTypeName, "Vibrato", "Movement", {
+        { te::AirWindowsVibrato::xmlTypeName, "Vibrato", "Modulation", {
             knob ("speed", "Speed", 0.3f), knob ("depth", "Depth", 0.3f) } },
 
-        { te::AirWindowsTremolo::xmlTypeName, "Tremolo", "Movement", {
+        { te::AirWindowsTremolo::xmlTypeName, "Tremolo", "Modulation", {
             knob ("speed", "Speed", 0.5f), knob ("depth", "Depth", 0.7f) } },
 
-        { te::AirWindowsChorusEnsemble::xmlTypeName, "Ensemble chorus", "Movement", {
+        { te::AirWindowsChorusEnsemble::xmlTypeName, "Ensemble chorus", "Modulation", {
             knob ("speed", "Speed", 0.5f), knob ("range", "Range", 0.5f),
             { id::wet, "Chorus", 0.0f, 1.0f, 0.8f, "percent" },
             { id::dry, "Original", 0.0f, 1.0f, 1.0f, "percent" } } },
 
-        { te::AirWindowsMelt::xmlTypeName, "Melt", "Movement", {
+        { te::AirWindowsMelt::xmlTypeName, "Melt", "Modulation", {
             knob ("depth", "Depth", 0.25f), knob ("range", "Range", 0.75f), knob ("output", "Output", 1.0f) } },
 
-        { te::AirWindowsLowpass2::xmlTypeName, "Low-pass", "Filters", {
+        { te::AirWindowsLowpass2::xmlTypeName, "Low-pass", "EQ and filters", {
             knob ("lowpass", "Darkness", 0.6f) } },
 
-        { te::AirWindowsHighpass2::xmlTypeName, "High-pass", "Filters", {
+        { te::AirWindowsHighpass2::xmlTypeName, "High-pass", "EQ and filters", {
             knob ("hipass", "Thin out", 0.6f) } },
+
+        { te::AirWindowsNonlinearSpace::xmlTypeName, "Plate", "Reverb", {
+            knob ("smprate", "Size", 0.3f), knob ("livenes", "Liveness", 0.5f), knob ("treble", "Treble", 0.5f),
+            knob ("bass", "Bass", 0.5f), knob ("nonlin", "Warp", 0.5f),
+            { id::wet, "Reverb", 0.0f, 1.0f, 0.4f, "percent" },
+            { id::dry, "Original", 0.0f, 1.0f, 1.0f, "percent" } } },
+
+        { te::AirWindowsHolt::xmlTypeName, "Resonant filter", "EQ and filters", {
+            knob ("freq", "Cutoff", 0.5f), knob ("reso", "Resonance", 0.5f), knob ("poles", "Steepness", 1.0f),
+            knob ("output", "Output", 1.0f) } },
+
+        { te::AirWindowsCapacitor::xmlTypeName, "Band filter", "EQ and filters", {
+            knob ("lowpass", "Low-pass", 0.5f), knob ("highpass", "High-pass", 0.3f) } },
+
+        { te::AirWindowsToneSlant::xmlTypeName, "Tone tilt", "EQ and filters", {
+            knob ("voicing", "Voicing", 0.8f), knob ("highs", "Highs", 0.8f) } },
+
+        { te::AirWindowsLoud::xmlTypeName, "Loudener", "Dynamics", {
+            knob ("boost", "Boost", 0.5f), knob ("outputlevel", "Output", 1.0f) } },
+
+        { te::AirWindowsDrumSlam::xmlTypeName, "Drum slam", "Dynamics", {
+            knob ("drive", "Drive", 0.5f), knob ("output", "Output", 1.0f) } },
+
+        { te::AirWindowsPodcast::xmlTypeName, "Voice polish", "Dynamics", {
+            knob ("boost", "Boost", 0.5f) } },
+
+        { te::AirWindowsPyewacket::xmlTypeName, "Leveler", "Dynamics", {
+            knob ("inputgain", "Input", 0.6f), knob ("release", "Release", 0.5f), knob ("outputgain", "Output", 0.5f) } },
+
+        { te::AirWindowsEnsemble::xmlTypeName, "Ensemble", "Modulation", {
+            knob ("ensemble", "Ensemble", 0.5f), knob ("fullness", "Fullness", 0.3f), knob ("brighten", "Brighten", 1.0f) } },
+
+        { te::AirWindowsCojones::xmlTypeName, "Muscle", "Distortion and tape", {
+            knob ("breathy", "Breath", 0.5f), knob ("cojones", "Muscle", 0.6f), knob ("body", "Body", 0.5f),
+            knob ("output", "Output", 1.0f) } },
+
+        { te::AirWindowsIronOxide5::xmlTypeName, "Tape machine", "Distortion and tape", {
+            knob ("inputtrim", "Input", 0.6f), knob ("tapehigh", "Highs", 0.56f), knob ("tapelow", "Lows", 0.56f),
+            knob ("flutter", "Wobble", 0.3f), knob ("noise", "Hiss", 0.0f), knob ("outputtrim", "Output", 0.5f) } },
+
+        { te::AirWindowsToVinyl4::xmlTypeName, "Vinyl", "Distortion and tape", {
+            knob ("gvwear", "Wear", 0.3f), knob ("hlimit", "Limit", 0.32f) } },
+
+        { te::AirWindowsTapeFat::xmlTypeName, "Fatten", "Distortion and tape", {
+            knob ("leanft", "Lean to fat", 1.0f), knob ("depth", "Depth", 0.5f) } },
+
+        { te::AirWindowsFloor::xmlTypeName, "Bass boost", "Distortion and tape", {
+            knob ("floor", "Boost", 0.5f), knob ("drive", "Drive", 0.3f) } },
+
+        { te::AirWindowsBassDrive::xmlTypeName, "Bass amp", "Distortion and tape", {
+            knob ("presnce", "Presence", 0.5f), knob ("high", "Highs", 0.5f), knob ("mid", "Mids", 0.5f),
+            knob ("low", "Lows", 0.5f), knob ("drive", "Drive", 0.5f) } },
+
+        { te::AirWindowsBite::xmlTypeName, "Bite", "Distortion and tape", {
+            knob ("bite", "Bite", 0.5f), knob ("outputlevel", "Output", 1.0f) } },
     };
 
     return types;
