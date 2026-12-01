@@ -9,6 +9,7 @@ export const view = {
   songs: [] as SavedSong[],   // what the song picker lists
   pxPerBeat: 16,
   snap: true,
+  clipGrid: 1,                // timeline snap step in beats, 0 means one bar
   repeat: false,              // true: stretching a note clip copies its notes into the new part, false: leaves it blank
   snapSize: 0.25,             // beats, used in the piano roll
   rollZoom: 48,               // pixels per beat in the piano roll
@@ -78,6 +79,11 @@ export function toggleClip(id: string) {
 export function pickedClips() {
   return view.song.tracks.flatMap((track, index) =>
     track.clips.filter(clip => view.clipIds.has(clip.id)).map(clip => ({ clip, track, index })));
+}
+
+// how far apart the timeline's snap lines are, in beats
+export function clipStep() {
+  return view.clipGrid || view.song.beatsPerBar;
 }
 
 export function snapped(value: number, step: number) {

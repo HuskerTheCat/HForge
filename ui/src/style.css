@@ -51,6 +51,7 @@ footer label { display: flex; align-items: center; gap: 6px; color: var(--dim); 
 .corner { display: flex; gap: 6px; padding: 4px 8px; }
 .corner.tools { justify-content: flex-end; align-items: center; }
 .corner.tools button { border-radius: 50%; width: 28px; height: 28px; padding: 0; }
+.corner.tools select { height: 28px; }
 
 .ruler { position: relative; height: 40px; border-bottom: 1px solid var(--line); }
 .loop-strip { position: absolute; left: 0; right: 0; top: 0; height: 13px; cursor: crosshair; }

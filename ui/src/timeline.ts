@@ -6,7 +6,17 @@ import { icon } from './icons';
 import { scrub, seek } from './playhead';
 import { addAudio, addDrums, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
-import { pickedClips, redraw, selectClip, snapped, toggleClip, trackColor, view } from './view';
+import { clipStep, pickedClips, redraw, selectClip, snapped, toggleClip, trackColor, view } from './view';
+
+// what the timeline can snap to, in beats (0 = a whole bar)
+const GRIDS: [string, number][] = [['Bar', 0], ['1/4', 1], ['1/8', 0.5], ['1/16', 0.25], ['1/32', 0.125]];
+
+function gridPicker() {
+  const node = el('select', { title: 'Snap grid' }, ...GRIDS.map(([label, v]) => el('option', { textContent: label, value: String(v) })));
+  node.value = String(view.clipGrid);
+  node.onchange = () => { view.clipGrid = Number(node.value); redraw(); };
+  return node;
+}
 
 function beatsShown() {
   const { song } = view;
@@ -192,7 +202,7 @@ function clipBox(clip: Clip, track: Track) {
     const nodeOf = (id: string) => document.querySelector<HTMLElement>(`.clip[data-id="${id}"]`)!;
     const lanes = () => [...document.querySelectorAll<HTMLElement>('.lane')];
 
-    const grid = 1;
+    const grid = clipStep();
     const newLength = (dx: number) => Math.max(grid, snapped(clip.length + dx / pxPerBeat, grid));
     // the left edge can't go past the end. A sound file stops at its start, notes repeat.
     const newTrim = (dx: number) => Math.max(0, clip.audio ? clip.start - clip.offset : 0,
@@ -260,9 +270,11 @@ function clipBox(clip: Clip, track: Track) {
 
 function lane(track: Track, width: number) {
   const bar = view.song.beatsPerBar;
+  // faint lines on every snap step when it's finer than a beat and still far enough apart to see
+  const fine = clipStep() * view.pxPerBeat >= 6 ? Math.min(1, clipStep()) : 1;
   const node = el('div', {
     className: 'lane',
-    style: `width:${width}px;background-size:${bar * view.pxPerBeat}px 100%, ${view.pxPerBeat}px 100%`,
+    style: `width:${width}px;background-size:${bar * view.pxPerBeat}px 100%, ${fine * view.pxPerBeat}px 100%`,
     title: 'Click to move the play line, double-click to add a clip',
   }, ...track.clips.map(c => clipBox(c, track)));
 
@@ -271,7 +283,7 @@ function lane(track: Track, width: number) {
   node.onpointerdown = e => {
     if (e.button !== 0) return;
     if (e.shiftKey) return boxSelect(e);
-    seek(snapped(beatAt(e), 1));
+    seek(snapped(beatAt(e), clipStep()));
     const switched = view.trackId !== track.id;
     view.trackId = track.id;
     if (switched) {
@@ -300,6 +312,7 @@ export function timeline() {
       el('div', { className: 'corner tools' },
         iconButton(icon('snap'), 'Snap to the grid', () => { view.snap = !view.snap; redraw(); },
           { className: view.snap ? 'on' : '' }),
+        gridPicker(),
         iconButton(icon('repeat'), 'Copy the notes when stretching a clip (off: leave the new part blank)', () => { view.repeat = !view.repeat; redraw(); },
           { className: view.repeat ? 'on' : '' }),
         iconButton(icon('zoomOut'), 'Zoom out (Ctrl+wheel)', () => zoomTimeline(1 / 1.5)),
