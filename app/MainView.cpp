@@ -51,6 +51,7 @@ Browser::Options MainView::browserOptions()
 {
     return Browser::Options()
         .withBackend (Browser::Options::Backend::webview2)
+        .withKeepPageLoadedWhenBrowserIsHidden()   // otherwise minimizing blanks the page and restoring reloads it at the home screen
         .withWinWebView2Options (Browser::Options::WinWebView2()
             .withUserDataFolder (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                                      .getChildFile ("HForge/WebView")))
