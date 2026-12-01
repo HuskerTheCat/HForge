@@ -180,7 +180,13 @@ void Song::open (const juce::File& file)
     if (! temp.setTempDirectory (frozen))
         fail ("Couldn't use " + frozen.getFullPathName());
 
-    auto loaded = te::loadEditFromState (engine, te::loadEditFromFile (engine, file, songId));
+    const auto state = te::loadEditFromFile (engine, file, songId);
+    std::unique_ptr<te::Edit> loaded;
+
+    // the song's file is needed while loading, to find the audio next to it
+    if (state.isValid())
+        loaded = te::Edit::createEdit ({ engine, state, songId, te::Edit::forEditing, nullptr,
+                                         te::Edit::getDefaultNumUndoLevels(), [file] { return file; }, {} });
 
     if (! temp.setTempDirectory (engine.getPropertyStorage().getAppCacheFolder().getChildFile ("Temporary")))
         fail ("Couldn't go back to the normal temp folder");

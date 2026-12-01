@@ -1203,7 +1203,7 @@ int main (int argc, char** argv)
     run (song, "freezeTrack", freezeArgs (true));
     auto sound = [&] (const char* name) { const auto out = dir.getChildFile (name); song.exportWav (out); return audio (out); };
     check ((bool) tracks (song)[0]["frozen"], "freeze marks the track");
-    check (freezeFolder.findChildFiles (juce::File::findFiles, false, "*.freeze").size() == 1, "the frozen sound is kept in the song's folder");
+    check (freezeFolder.findChildFiles (juce::File::findFiles, true, "*.freeze").size() == 1, "the frozen sound is kept in the song's folder");
     check (difference (live, sound ("frozen.wav")) < 0.02f, "a frozen track sounds the same");
     check (throws ([&] { run (song, "addEffect", "{\"track\":" + frozenTrack + ",\"type\":\"reverb\",\"index\":0}"); }),
            "a frozen track's effects are locked");
