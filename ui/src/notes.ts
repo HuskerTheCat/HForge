@@ -3,7 +3,7 @@
 import { preview, send } from './bridge';
 import { beatInClip } from './playhead';
 import type { Clip, Note } from './types';
-import { redraw, clipTrack, selectedClip, view } from './view';
+import { redraw, clipTrack, pickedClips, selectedClip, view } from './view';
 
 export const noteKey = (n: Note) => `${n.pitch}/${n.start.toFixed(3)}`;
 export const contentLength = (clip: Clip) => clip.loop || clip.offset + clip.length;
@@ -88,8 +88,11 @@ export function duplicatePicked() {
 }
 
 // Runs a MIDI tool on the selection, or on the whole clip if nothing is picked.
+// With several clips selected it runs on every note clip, all of its notes.
 export function tool(command: string, args: object = {}) {
   const clip = selectedClip()!;
-  send(command, { clip: clip.id, indices: pickedIndices(clip), ...args });
+  if (view.clipIds.size > 1)
+    pickedClips().filter(p => !p.clip.audio).forEach(p => send(command, { clip: p.clip.id, indices: [], ...args }));
+  else send(command, { clip: clip.id, indices: pickedIndices(clip), ...args });
   view.picked.clear();    // the notes moved, the old picks mean nothing now
 }

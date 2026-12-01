@@ -46,6 +46,8 @@ export function rollTools(clip: Clip) {
     el('div', { className: 'tool-switch' }, ...tools.map(([id, label, hint]) =>
       button(label, () => { view.rollTool = id; redraw(); }, { className: view.rollTool === id ? 'on' : '', title: hint }))),
     el('p', { className: 'hint', textContent: hints[view.rollTool] }),
+    ...(view.clipIds.size > 1 ? [el('p', { className: 'hint', textContent:
+      `${view.clipIds.size} clips selected: Quantize, Glue, Snap to key, Arpeggiate, Strum and Humanize run on all of them.` })] : []),
 
     section(none ? 'All notes' : `${picked.length} selected`,
       row('Velocity', velocity),
