@@ -102,6 +102,8 @@ namespace
                          { "name", effectName (plugin) },
                          { "enabled", plugin.isEnabled() },
                          { "isPlugin", type == nullptr },
+                         { "canSidechain", canSidechain (plugin) },
+                         { "sidechain", sidechainOf (plugin) },
                          { "error", loadError (&plugin) },
                          { "settings", settings } });
     }
@@ -164,6 +166,7 @@ namespace
                          { "error", loadError (synth) },
                          { "mute", track.isMuted (false) },
                          { "solo", track.isSolo (false) },
+                         { "frozen", track.isFrozen (te::Track::anyFreeze) },
                          { "volume", mixer->getVolumeDb() },
                          { "pan", mixer->getPan() },
                          { "effects", effects },

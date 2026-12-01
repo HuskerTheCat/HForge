@@ -56,6 +56,7 @@ function moreMenu(track: Track) {
     el('div', { className: 'menu-items' },
       ...(track.audio ? [] : [item('Change instrument', () => open(track, 'instrument'))]),
       item('Effects', () => open(track, 'effects')),
+      item(track.frozen ? 'Unfreeze track' : 'Freeze track', () => send('freezeTrack', { track: track.id, frozen: !track.frozen })),
       item('Delete track', () => send('removeTrack', { track: track.id })),
       item('Duplicate track', () => send('duplicateTrack', { track: track.id })),
       item('Move up', () => moveTo(track, row - 1), row === 0),
@@ -153,11 +154,14 @@ export function trackHeader(track: Track) {
     { className: 'badge' + (broken ? ' broken' : '') });
 
   // focusable so Delete or Backspace can remove it once it's clicked
-  const header = el('div', { className: 'track-header' + (view.trackId === track.id ? ' selected' : ''), tabIndex: 0 },
+  const header = el('div', { className: 'track-header' + (view.trackId === track.id ? ' selected' : '') + (track.frozen ? ' frozen' : ''), tabIndex: 0 },
     meter(track.id),
     badge,
     el('div', { className: 'track-main' },
-      el('div', { className: 'row' }, name, moreMenu(track)),
+      el('div', { className: 'row' }, name,
+        ...(track.frozen ? [el('span', { className: 'frozen-tag', textContent: 'Frozen',
+          title: 'Rendered to save CPU. Unfreeze it from the track menu to edit it' })] : []),
+        moreMenu(track)),
       el('div', { className: 'row' },
         ...(track.audio ? [recordButton(track)] : []),
         toggle('mute', 'Mute', track.mute, () => set({ mute: !track.mute })),

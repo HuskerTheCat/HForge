@@ -1118,6 +1118,100 @@ int main (int argc, char** argv)
     check (throws ([&] { run (song, "addHummed", "{\"track\":\"\",\"root\":0,\"minor\":false,\"snapKey\":true,\"grid\":0.25,\"notes\":[]}"); }),
            "humming needs a track");
 
+    // sidechain: the bass is squeezed by the kick, and the kick itself is muted so only its effect is heard
+    song.createNew();
+    song.saveAs (dir.getChildFile ("Sidechain.hforge"));
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    const auto bass = q (tracks (song)[0]["id"]);
+    const auto kick = q (tracks (song)[1]["id"]);
+    run (song, "addClip", "{\"track\":" + bass + ",\"start\":0,\"length\":8}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":48,\"start\":0,\"length\":8,\"velocity\":100}]}");
+    run (song, "addClip", "{\"track\":" + kick + ",\"start\":0,\"length\":2}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 1)[0]["id"])
+           + ",\"notes\":[{\"pitch\":36,\"start\":0,\"length\":1,\"velocity\":127}]}");
+    run (song, "setTrack", "{\"track\":" + kick + ",\"mute\":true}");
+    run (song, "addEffect", "{\"track\":" + bass + ",\"type\":\"compressor\",\"index\":0}");
+
+    auto squeezer = [&] { return tracks (song)[0]["effects"][0]; };
+    const auto comp = q (squeezer()["id"]);
+    run (song, "setEffect", "{\"effect\":" + comp + ",\"setting\":\"threshold\",\"value\":0.02}");
+    check ((bool) squeezer()["canSidechain"] && squeezer()["sidechain"].toString().isEmpty(), "a compressor can listen to another track");
+
+    // how loud the second half is, long after the kick has stopped
+    auto tail = [&] (const char* name)
+    {
+        const auto out = dir.getChildFile (name);
+        song.exportWav (out);
+        const auto rendered = audio (out);
+        const int half = rendered.getNumSamples() / 2;
+        return rendered.getMagnitude (half, rendered.getNumSamples() - half);
+    };
+    const auto squeezedByItself = tail ("own.wav");
+
+    run (song, "setEffect", "{\"effect\":" + comp + ",\"sidechain\":" + kick + "}");
+    check (squeezer()["sidechain"] == tracks (song)[1]["id"], "the compressor says which track it ducks from");
+    const auto keyed = tail ("keyed.wav");
+    check (keyed > squeezedByItself * 1.2f, "the bass is only squeezed while the kick plays");
+
+    check (throws ([&] { run (song, "setEffect", "{\"effect\":" + comp + ",\"sidechain\":" + bass + "}"); }), "a track can't duck from itself");
+    run (song, "addEffect", "{\"track\":" + bass + ",\"type\":\"reverb\",\"index\":0}");
+    check (throws ([&] { run (song, "setEffect", "{\"effect\":" + q (squeezer()["id"]) + ",\"sidechain\":" + kick + "}"); }),
+           "only the compressor can duck");
+    check (! (bool) squeezer()["canSidechain"], "the reverb doesn't offer it");
+    run (song, "removeEffect", "{\"effect\":" + q (squeezer()["id"]) + "}");
+
+    run (song, "setEffect", "{\"effect\":" + comp + ",\"sidechain\":\"\"}");
+    check (squeezer()["sidechain"].toString().isEmpty() && std::abs (tail ("none.wav") - squeezedByItself) < squeezedByItself * 0.05f,
+           "turning it off goes back to squeezing from its own sound");
+
+    run (song, "setEffect", "{\"effect\":" + comp + ",\"sidechain\":" + kick + "}");
+    run (song, "removeTrack", "{\"track\":" + kick + "}");
+    check (squeezer()["sidechain"].toString().isEmpty() && std::abs (tail ("gone.wav") - squeezedByItself) < squeezedByItself * 0.05f,
+           "deleting the kick puts the bass back to squeezing from its own sound");
+
+    // freeze: the sound is rendered into the song's folder and plays from there
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    const auto frozenTrack = q (tracks (song)[0]["id"]);
+    run (song, "addClip", "{\"track\":" + frozenTrack + ",\"start\":0,\"length\":4}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":3,\"velocity\":100}]}");
+    const auto freezeArgs = [&] (bool on) { return "{\"track\":" + frozenTrack + ",\"frozen\":" + (on ? "true" : "false") + "}"; };
+    check (throws ([&] { run (song, "freezeTrack", freezeArgs (true)); }), "freezing before saving errors");
+
+    song.saveAs (dir.getChildFile ("Freeze.hforge"));
+    const auto freezeFolder = dir.getChildFile ("Freeze").getChildFile ("freeze");
+    const auto live = [&] { const auto out = dir.getChildFile ("live.wav"); song.exportWav (out); return audio (out); }();
+    check (! (bool) tracks (song)[0]["frozen"], "tracks start unfrozen");
+
+    run (song, "freezeTrack", freezeArgs (true));
+    auto sound = [&] (const char* name) { const auto out = dir.getChildFile (name); song.exportWav (out); return audio (out); };
+    check ((bool) tracks (song)[0]["frozen"], "freeze marks the track");
+    check (freezeFolder.findChildFiles (juce::File::findFiles, false, "*.freeze").size() == 1, "the frozen sound is kept in the song's folder");
+    check (difference (live, sound ("frozen.wav")) < 0.02f, "a frozen track sounds the same");
+    check (throws ([&] { run (song, "addEffect", "{\"track\":" + frozenTrack + ",\"type\":\"reverb\",\"index\":0}"); }),
+           "a frozen track's effects are locked");
+    check (throws ([&] { run (song, "setTrack", "{\"track\":" + frozenTrack + ",\"instrument\":\"" + organ + "\"}"); }),
+           "a frozen track's instrument is locked");
+    run (song, "setTrack", "{\"track\":" + frozenTrack + ",\"volume\":-6}");
+    check (near (tracks (song)[0]["volume"], -6), "volume still moves on a frozen track");
+
+    run (song, "setTrack", "{\"track\":" + frozenTrack + ",\"volume\":0}");
+    song.save();
+    song.open (dir.getChildFile ("Freeze").getChildFile ("Freeze.hforge"));
+    check ((bool) tracks (song)[0]["frozen"] && difference (live, sound ("reopened.wav")) < 0.02f, "a song reopens with the track still frozen");
+
+    song.saveAs (dir.getChildFile ("Freeze Copy.hforge"));
+    song.open (dir.getChildFile ("Freeze Copy").getChildFile ("Freeze Copy.hforge"));
+    check ((bool) tracks (song)[0]["frozen"] && difference (live, sound ("copied.wav")) < 0.02f, "save as brings the frozen sound along");
+
+    run (song, "freezeTrack", freezeArgs (false));
+    check (! (bool) tracks (song)[0]["frozen"], "unfreeze");
+    run (song, "addEffect", "{\"track\":" + frozenTrack + ",\"type\":\"reverb\",\"index\":0}");
+    check (tracks (song)[0]["effects"].size() == 1, "an unfrozen track takes effects again");
+
     std::cout << (failures == 0 ? "ALL PASSED" : "FAILURES: " + std::to_string (failures)) << std::endl;
     return failures == 0 ? 0 : 1;
 }

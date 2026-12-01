@@ -299,6 +299,10 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .effect em { width: 104px; font-style: normal; color: var(--dim); }
 .effect input { flex: 1; }
 .effect label span { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+.effect select { flex: 1; min-width: 0; }
+.lane.frozen .clip { pointer-events: none; opacity: .5; }
+.track-header.frozen { background: color-mix(in srgb, var(--panel) 80%, #6fb6ff); }
+.frozen-tag { flex: none; padding: 1px 6px; border-radius: 8px; background: #6fb6ff33; color: #9fd0ff; font-size: 10px; font-weight: 700; }
 
 .drums { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .drum-tools { padding: 6px 12px; margin: 0; gap: 8px; background: var(--panel); border-bottom: 1px solid var(--line); }

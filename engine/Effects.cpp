@@ -288,6 +288,41 @@ void setEffectValue (te::Plugin& plugin, const juce::String& setting, float valu
     throw std::runtime_error (("No setting called " + setting).toStdString());
 }
 
+// the master has no other tracks to listen to, so only a track's own compressor can
+bool canSidechain (te::Plugin& plugin)
+{
+    return dynamic_cast<te::CompressorPlugin*> (&plugin) != nullptr && plugin.getOwnerTrack() != nullptr;
+}
+
+void setSidechain (te::Plugin& effect, te::AudioTrack* source)
+{
+    if (! canSidechain (effect))
+        throw std::runtime_error ("Only the Compressor on a track can duck from another track");
+
+    if (source == effect.getOwnerTrack())
+        throw std::runtime_error ("A track can't duck from itself");
+
+    auto& compressor = static_cast<te::CompressorPlugin&> (effect);
+    compressor.useSidechainTrigger = source != nullptr;
+    compressor.setSidechainSourceID (source != nullptr ? source->itemID : te::EditItemID());
+
+    if (source != nullptr && compressor.getNumWires() == 0)
+        compressor.guessSidechainRouting();
+}
+
+juce::String sidechainOf (te::Plugin& plugin)
+{
+    const auto source = plugin.getSidechainSourceID();
+    return source.isValid() && te::findTrackForID (plugin.edit, source) != nullptr ? source.toString() : juce::String();
+}
+
+void clearSidechainsFrom (te::Edit& edit, te::AudioTrack& source)
+{
+    for (auto plugin : edit.getPluginCache().getPlugins())
+        if (canSidechain (*plugin) && plugin->getSidechainSourceID() == source.itemID)
+            setSidechain (*plugin, nullptr);
+}
+
 // A chain of effects ends at a volume: the track's own, or the master's
 struct Chain
 {

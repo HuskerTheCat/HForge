@@ -69,6 +69,13 @@ namespace
         std::abort();
     }
 
+    // a frozen track plays its rendered sound, so changing what makes that sound would do nothing
+    void checkNotFrozen (te::AudioTrack& track)
+    {
+        if (track.isFrozen (te::Track::anyFreeze))
+            fail ("\"" + track.getName() + "\" is frozen. Unfreeze it to change its sound");
+    }
+
     te::Clip& findClip (Song& song, const juce::var& args)
     {
         const auto id = need (args, "clip").toString();
@@ -174,7 +181,9 @@ namespace
 
     void removeTrack (Song& song, const juce::var& a)
     {
-        song.edit().deleteTrack (&findTrack (song, a));
+        auto& track = findTrack (song, a);
+        clearSidechainsFrom (song.edit(), track);
+        song.edit().deleteTrack (&track);
     }
 
     // Tracks without a picked colour get theirs from their row, so give them that one
@@ -324,7 +333,21 @@ namespace
         if (a.hasProperty ("solo"))   track.setSolo ((bool) a["solo"]);
         if (a.hasProperty ("volume")) mixer->setVolumeDb ((float) num (a, "volume"));
         if (a.hasProperty ("pan"))    mixer->setPan ((float) num (a, "pan"));
-        if (a.hasProperty ("instrument")) changeInstrument (track, a["instrument"].toString());
+        if (a.hasProperty ("instrument"))
+        {
+            checkNotFrozen (track);
+            changeInstrument (track, a["instrument"].toString());
+        }
+    }
+
+    void freezeTrack (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+
+        if ((bool) need (a, "frozen"))
+            song.freezeTrack (track);
+        else
+            song.unfreezeTrack (track);
     }
 
     // ---- effects ----
@@ -335,7 +358,10 @@ namespace
         for (auto track : te::getAudioTracks (song.edit()))
             for (auto plugin : track->pluginList)
                 if (plugin->itemID.toString() == id && isEffect (*plugin))
+                {
+                    checkNotFrozen (*track);
                     return *plugin;
+                }
 
         for (auto plugin : song.edit().getMasterPluginList())
             if (plugin->itemID.toString() == id && isEffect (*plugin))
@@ -354,14 +380,23 @@ namespace
         if (need (a, "track").toString() == "master")
             addMasterEffect (song.edit(), type, index);
         else
-            addEffect (findTrack (song, a), type, index);
+        {
+            auto& track = findTrack (song, a);
+            checkNotFrozen (track);
+            addEffect (track, type, index);
+        }
     }
 
     // a saved set of effects, put on the end of the chain
     void addEffectPreset (Song& song, const juce::var& a)
     {
         const bool master = need (a, "track").toString() == "master";
-        addPreset (song.edit(), master ? nullptr : &findTrack (song, a), need (a, "effects"));
+        auto* track = master ? nullptr : &findTrack (song, a);
+
+        if (track != nullptr)
+            checkNotFrozen (*track);
+
+        addPreset (song.edit(), track, need (a, "effects"));
     }
 
     void moveTrackEffect (Song& song, const juce::var& a)
@@ -374,6 +409,20 @@ namespace
         findEffect (song, a).deleteFromParent();
     }
 
+    // the track a compressor ducks from, empty means none
+    te::AudioTrack* sidechainSource (Song& song, const juce::String& id)
+    {
+        if (id.isEmpty())
+            return nullptr;
+
+        for (auto track : te::getAudioTracks (song.edit()))
+            if (track->itemID.toString() == id)
+                return track;
+
+        fail ("That track is gone");
+        std::abort();
+    }
+
     void setEffect (Song& song, const juce::var& a)
     {
         auto& effect = findEffect (song, a);
@@ -381,6 +430,7 @@ namespace
         if (a.hasProperty ("setting") && effectTypeOf (effect) == nullptr) fail ("Use the plugin's own window");
         if (a.hasProperty ("setting")) setEffectValue (effect, a["setting"].toString(), (float) num (a, "value"));
         if (a.hasProperty ("enabled")) effect.setEnabled ((bool) a["enabled"]);
+        if (a.hasProperty ("sidechain")) setSidechain (effect, sidechainSource (song, a["sidechain"].toString()));
     }
 
     // ---- plugin windows ----
@@ -1167,7 +1217,7 @@ namespace
         { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
         { "record", { record } },                                                 { "stopRecording", { stopRecording } },
         { "addEffect", { addTrackEffect } }, { "addEffectPreset", { addEffectPreset } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
-        { "moveEffect", { moveTrackEffect } },
+        { "moveEffect", { moveTrackEffect } },  { "freezeTrack", { freezeTrack } },
         { "openPlugin", { openPlugin } },   { "setAutomation", { setAutomation } },
         { "enableAutomation", { enableAutomation } },
         { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },

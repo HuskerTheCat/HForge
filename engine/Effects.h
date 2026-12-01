@@ -47,4 +47,11 @@ namespace hforge
     void addPreset (te::Edit&, te::AudioTrack* track, const juce::var& effects);   // throws
     void moveEffect (te::Plugin&, int index);                                 // throws
     void setEffectValue (te::Plugin&, const juce::String& setting, float value);   // throws
+
+    // Sidechain: a track's Compressor can be squeezed by another track instead of its own sound,
+    // like a kick ducking the bass. A null source puts it back to listening to itself.
+    bool canSidechain (te::Plugin&);
+    void setSidechain (te::Plugin&, te::AudioTrack* source);       // throws
+    juce::String sidechainOf (te::Plugin&);                        // id of that track, empty for none
+    void clearSidechainsFrom (te::Edit&, te::AudioTrack& source);  // for when the source track is going away
 }

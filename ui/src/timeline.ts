@@ -392,9 +392,9 @@ function lane(track: Track, width: number) {
   // faint lines on every snap step when it's finer than a beat and still far enough apart to see
   const fine = clipStep() * view.pxPerBeat >= 6 ? Math.min(1, clipStep()) : 1;
   const node = el('div', {
-    className: 'lane',
+    className: 'lane' + (track.frozen ? ' frozen' : ''),
     style: `width:${width}px;background-size:${bar * view.pxPerBeat}px 100%, ${fine * view.pxPerBeat}px 100%`,
-    title: 'Click to move the play line, double-click to add a clip',
+    title: track.frozen ? 'Frozen. Unfreeze the track to edit its clips' : 'Click to move the play line, double-click to add a clip',
   }, ...track.clips.map(c => clipBox(c, track)));
 
   node.dataset.track = track.id;        // the recording block finds its lane by this
@@ -415,14 +415,14 @@ function lane(track: Track, width: number) {
   };
   const addHere = (e: MouseEvent) => clipActions.add(track.id, Math.floor(beatAt(e) / bar) * bar, 2 * bar);
   node.ondblclick = e => {
-    if (track.audio) return;    // audio tracks get their clips from File > Import audio
+    if (track.audio || track.frozen) return;    // audio tracks get their clips from File > Import audio
     addHere(e);
   };
   node.oncontextmenu = e => {
     view.trackId = track.id;
     const here = Math.max(0, snapped(beatAt(e), clipStep()));
     contextMenu(e, [
-      ...(track.audio ? [] : [['Add clip here', () => addHere(e)] as [string, () => void]]),
+      ...(track.audio || track.frozen ? [] : [['Add clip here', () => addHere(e)] as [string, () => void]]),
       ['Paste here  (Ctrl+V)', () => { seek(here); clipActions.paste(); }],
       ['Select all clips  (Ctrl+A)', () => { clipActions.selectAll(); redraw(); }],
       ['Add section marker here', () => send('addMarker', { beat: here, name: nextSection() })],

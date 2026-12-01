@@ -114,15 +114,46 @@ void Song::replaceEdit (std::unique_ptr<te::Edit> next, const juce::File& file)
     current = std::move (next);
     songFile = file;
     current->editFileRetriever = [this] { return songFile; };     // so audio paths stay relative to the song
+    keepFreezesWithSong();
     addMasterMeter (*current);
     current->getUndoManager().clearUndoHistory();
     current->getTransport().ensureContextAllocated();
     unsaved = false;
 }
 
+// Frozen tracks are rendered into the song's own folder, so they come back when the song opens.
+// Tracktion looks for them in a folder named after the edit's id, so every song gets the same id.
+static const te::ProjectItemID songId (1, te::ProjectID());
+
+static juce::File freezeFolder (const juce::File& song)
+{
+    return song.getParentDirectory().getChildFile ("freeze")
+               .getChildFile ("edit_" + te::ProjectItemRef (songId).toIDForFilename());
+}
+
+void Song::keepFreezesWithSong()
+{
+    if (songFile != juce::File())
+        current->setTempDirectory (freezeFolder (songFile));
+}
+
+void Song::freezeTrack (te::AudioTrack& track)
+{
+    if (songFile == juce::File())
+        fail ("Save the song first, then freeze a track");
+
+    if (auto result = track.setFrozen (true, te::Track::individualFreeze); result.failed())
+        fail (result.getErrorMessage());
+}
+
+void Song::unfreezeTrack (te::AudioTrack& track)
+{
+    track.unfreeze (te::Track::individualFreeze);
+}
+
 void Song::createNew()
 {
-    auto next = te::createEmptyEdit (engine, juce::File());
+    auto next = te::loadEditFromState (engine, te::loadEditFromFile (engine, {}, songId));
 
     // tracktion starts with one blank track, we want none
     for (auto track : te::getAudioTracks (*next))
@@ -142,7 +173,21 @@ void Song::open (const juce::File& file)
     if (xml == nullptr || ! xml->hasTagName ("EDIT"))
         fail (file.getFileName() + " isn't an HForge song");
 
-    auto loaded = te::loadEditFromFile (engine, file);
+    // tracktion checks that a frozen track's file is there while the song loads, so it has to look in the song's folder then
+    auto& temp = engine.getTemporaryFileManager();
+    const auto frozen = file.getParentDirectory().getChildFile ("freeze");
+
+    if (! temp.setTempDirectory (frozen))
+        fail ("Couldn't use " + frozen.getFullPathName());
+
+    auto loaded = te::loadEditFromState (engine, te::loadEditFromFile (engine, file, songId));
+
+    if (! temp.setTempDirectory (engine.getPropertyStorage().getAppCacheFolder().getChildFile ("Temporary")))
+        fail ("Couldn't go back to the normal temp folder");
+
+    // setting the folder made it, and most songs have nothing frozen
+    if (frozen.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
+        frozen.deleteFile();
 
     if (loaded == nullptr)
         fail ("Couldn't open " + file.getFileName());
@@ -171,15 +216,18 @@ void Song::saveAs (const juce::File& chosen)
     if (auto result = folder.createDirectory(); result.failed())
         fail (result.getErrorMessage());
 
-    // imported sounds live next to the song, so they have to come along
-    const auto oldAudio = songFile.getParentDirectory().getChildFile ("audio");
-    const auto newAudio = folder.getChildFile ("audio");
+    // imported sounds and frozen tracks live next to the song, so they have to come along
+    for (auto sub : { "audio", "freeze" })
+    {
+        const auto old = songFile.getParentDirectory().getChildFile (sub);
+        const auto moved = folder.getChildFile (sub);
 
-    if (songFile != juce::File() && oldAudio.isDirectory() && oldAudio != newAudio
-        && ! oldAudio.copyDirectoryTo (newAudio))
-        fail ("Couldn't copy the audio into " + folder.getFullPathName());
+        if (songFile != juce::File() && old.isDirectory() && old != moved && ! old.copyDirectoryTo (moved))
+            fail (juce::String ("Couldn't copy the ") + sub + " into " + folder.getFullPathName());
+    }
 
     songFile = folder.getChildFile (songName + ".hforge");
+    keepFreezesWithSong();
     save();
 }
 

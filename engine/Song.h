@@ -79,6 +79,12 @@ namespace hforge
         int countInBars = 1;                    // bars of clicks before a take starts, 0 for none, 2 at most
         float micLevel();                       // how loud the microphone got since the last call, in dB (-100 is silent)
 
+        // Freezing renders the track's sound (instrument and effects, not volume and pan) to a file in the
+        // song's freeze folder and plays that instead, which saves CPU. Unfreezing brings the live track back.
+        // Freezing needs the song saved so there's a folder; both throw when they can't.
+        void freezeTrack (te::AudioTrack&);
+        void unfreezeTrack (te::AudioTrack&);
+
         // plays notes in time without the song running, so you can hear what you're clicking
         void preview (te::AudioTrack&, const std::vector<PreviewNote>&);
 
@@ -88,6 +94,7 @@ namespace hforge
         void timerCallback() override;
         void stopPreview();
         void replaceEdit (std::unique_ptr<te::Edit>, const juce::File&);
+        void keepFreezesWithSong();
         void render (const juce::File&, juce::AudioFormat&, int quality = 0);
         void renderTo (const juce::File&, const std::function<void (te::Renderer::Parameters&)>& adjust);
         void stopListening();

@@ -15,6 +15,7 @@ export interface Waveform { peaks: number[]; from: number; to: number; error: st
 export interface EffectSetting { id: string; name: string; min: number; max: number; value: number; format: string }
 export interface Effect {
   id: string; name: string; enabled: boolean; isPlugin: boolean; error: string;
+  canSidechain: boolean; sidechain: string;     // a track's compressor can duck from another track, sidechain is that track's id or empty
   settings: EffectSetting[];
 }
 
@@ -29,6 +30,7 @@ export interface Track {
   folder: string;                    // the folder it's in, empty when it's in none
   audio: boolean;                    // plays sound files, no instrument
   mute: boolean; solo: boolean; volume: number; pan: number;
+  frozen: boolean;                   // plays its rendered sound, so its clips and effects are locked
   plugin: string; error: string;     // plugin is set when the instrument is a VST3
   effects: Effect[];
   knobs: Knob[];

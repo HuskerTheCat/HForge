@@ -31,11 +31,21 @@ function setting(effect: Effect, s: EffectSetting) {
   return el('label', {}, el('em', { textContent: s.name }), input, value);
 }
 
+// a compressor can be squeezed by another track instead of its own sound, like a kick ducking the bass
+function duckFrom(effect: Effect) {
+  const pick = el('select', { title: 'Squeeze this track whenever the picked track plays' },
+    el('option', { value: '', textContent: 'Its own sound' }),
+    ...view.song.tracks.filter(t => t.id !== view.trackId).map(t => el('option', { value: t.id, textContent: t.name })));
+  pick.value = effect.sidechain;
+  pick.onchange = () => send('setEffect', { effect: effect.id, sidechain: pick.value });
+  return el('label', {}, el('em', { textContent: 'Duck from' }), pick);
+}
+
 function body(effect: Effect) {
   if (effect.error) return [el('p', { textContent: effect.error })];
   if (effect.isPlugin)
     return [button('Open plugin window', () => send('openPlugin', { plugin: effect.id }), { className: 'open' })];
-  return effect.settings.map(s => setting(effect, s));
+  return [...effect.settings.map(s => setting(effect, s)), ...(effect.canSidechain ? [duckFrom(effect)] : [])];
 }
 
 function card(effect: Effect) {
@@ -51,7 +61,7 @@ function card(effect: Effect) {
       button(effect.enabled ? 'On' : 'Off', () => send('setEffect', { effect: effect.id, enabled: !effect.enabled }),
         { className: effect.enabled ? 'on' : '' }),
       title,
-      button('✕', () => send('removeEffect', { effect: effect.id }), { title: 'Remove effect' })),
+      button('Γ£ò', () => send('removeEffect', { effect: effect.id }), { title: 'Remove effect' })),
     ...body(effect));
   return node;
 }
@@ -168,7 +178,7 @@ export function effectsLibrary() {
   }));
   const list = el('div', { id: 'library-list' }, ...families.map(f => f.node));
 
-  const search = el('input', { type: 'text', placeholder: 'Search by name or what it does…', value: view.effectSearch });
+  const search = el('input', { type: 'text', placeholder: 'Search by name or what it doesΓÇª', value: view.effectSearch });
   // hide things in place so the box keeps focus while you type
   const filter = () => {
     const want = view.effectSearch.trim().toLowerCase();
