@@ -1,6 +1,6 @@
 // The click-to-fill grid shown instead of the piano roll on drum tracks.
 import { button, drag, el, slider } from './dom';
-import { addNotes, contentLength, hear, removeNotes, tool } from './notes';
+import { addNotes, changePicked, contentLength, hear, pick, removeNotes, tool } from './notes';
 import { rollRuler } from './pianoRoll';
 import { drawPlayhead } from './playhead';
 import type { Clip, Note } from './types';
@@ -47,6 +47,18 @@ function drumRow(clip: Clip, pitch: number, columns: number) {
     const left = row.getBoundingClientRect().left;
     const at = (x: number) => Math.max(0, Math.min(columns - 1, Math.floor((x - left) / CELL)));
     const from = at(e.clientX);
+
+    // shift+drag a hit up or down to change how hard it is
+    if (e.shiftKey && e.button === 0 && hits[from].length) {
+      const base = Math.max(...hits[from].map(n => n.velocity));
+      const next = (dy: number) => Math.max(1, Math.min(127, base + Math.round(-dy * 0.6)));
+      drag(e, (_, dy) => cells[from].style.setProperty('--strength', String(0.35 + 0.65 * next(dy) / 127)), (_, dy) => {
+        if (next(dy) === base) { redraw(); return; }
+        pick(hits[from]);
+        changePicked(() => ({ velocity: next(dy) }));
+      });
+      return;
+    }
     const erase = e.button === 2 || hits[from].length > 0;
     const was = cells.map(c => c.classList.contains('hit'));
     let low = from, high = from;
@@ -71,7 +83,17 @@ function drumRow(clip: Clip, pitch: number, columns: number) {
   return row;
 }
 
-function toolbar() {
+const SWINGS: [string, number][] = [['Light', 0.2], ['Medium', 0.33], ['Hard', 0.4]];   // under half a step, so a late hit stays in its own square
+let swingAmount = 0.33;
+
+// Every second step gets pushed late, measured from the step itself so pressing it twice changes nothing more.
+function swing(clip: Clip) {
+  const step = view.drumStep;
+  pick(clip.notes.filter(n => Math.round(n.start / step) % 2 === 1));
+  changePicked(n => ({ start: Math.round(n.start / step) * step + swingAmount * step }));
+}
+
+function toolbar(clip: Clip) {
   const step = el('select', {}, ...STEPS.map(([label, v]) => el('option', { textContent: label, value: String(v) })));
   step.value = String(view.drumStep);
   step.onchange = () => { view.drumStep = Number(step.value); redraw(); };
@@ -80,7 +102,17 @@ function toolbar() {
     'Step', step,
     'Hit strength', slider(1, 127, 1, view.drumVelocity, 'How hard new hits are', v => { view.drumVelocity = v; }),
     button('Humanize', () => tool('humanize'), { title: 'Nudge timing and strength a little' }),
-    el('span', { className: 'hint', textContent: 'Click to add or remove a hit, drag along a row to fill it.' }));
+    swingPicker(clip),
+    el('span', { className: 'hint', textContent:
+      'Click to add or remove a hit, drag along a row to fill it. Shift+drag a hit up or down to change its strength.' }));
+}
+
+function swingPicker(clip: Clip) {
+  const amount = el('select', { title: 'How late the off-beat hits land' },
+    ...SWINGS.map(([label, v]) => el('option', { textContent: label, value: String(v) })));
+  amount.value = String(swingAmount);
+  amount.onchange = () => { swingAmount = Number(amount.value); };
+  return el('span', { className: 'row' }, amount, button('Swing', () => swing(clip), { title: 'Push every second step late' }));
 }
 
 export function drumGrid(clip: Clip) {
@@ -98,7 +130,7 @@ export function drumGrid(clip: Clip) {
 
   queueMicrotask(drawPlayhead);
   return el('div', { className: 'drums' },
-    toolbar(),
+    toolbar(clip),
     el('div', { id: 'roll-scroll' },
       el('div', { className: 'roll-top' }, el('div', { className: 'drum-corner' }),
         rollRuler(clip, columns * CELL, zoom)),
