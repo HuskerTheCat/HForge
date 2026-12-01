@@ -56,14 +56,14 @@ function moreMenu(track: Track) {
     el('div', { className: 'menu-items' },
       ...(track.audio ? [] : [item('Change instrument', () => open(track, 'instrument'))]),
       item('Effects', () => open(track, 'effects')),
+      item('Delete track', () => send('removeTrack', { track: track.id })),
       item('Duplicate track', () => send('duplicateTrack', { track: track.id })),
       item('Move up', () => moveTo(track, row - 1), row === 0),
       item('Move down', () => moveTo(track, row + 1), row === last),
       ...view.song.folders.filter(f => f.id !== track.folder).map(f =>
         item(`Move to ${f.name}`, () => send('putInFolder', { track: track.id, folder: f.id }))),
       ...(track.folder ? [item('Take out of folder', () => send('putInFolder', { track: track.id, folder: '' }))] : []),
-      colorPicker(track, blur),
-      item('Delete track', () => send('removeTrack', { track: track.id }))));
+      colorPicker(track, blur)));
 }
 
 // Grab the header anywhere that isn't a control and drag it up or down to move the track.
@@ -152,7 +152,8 @@ export function trackHeader(track: Track) {
     () => open(track, track.audio ? 'effects' : 'instrument'),
     { className: 'badge' + (broken ? ' broken' : '') });
 
-  const header = el('div', { className: 'track-header' + (view.trackId === track.id ? ' selected' : '') },
+  // focusable so Delete or Backspace can remove it once it's clicked
+  const header = el('div', { className: 'track-header' + (view.trackId === track.id ? ' selected' : ''), tabIndex: 0 },
     meter(track.id),
     badge,
     el('div', { className: 'track-main' },
@@ -166,6 +167,7 @@ export function trackHeader(track: Track) {
         knob(-1, 1, track.pan, `Pan: ${panText(track.pan)} (double-click to centre)`, pan => set({ pan })))),
     resizer(track),
   );
+  header.dataset.track = track.id;
   dragToReorder(header, track);
   return header;
 }

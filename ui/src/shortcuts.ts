@@ -55,6 +55,13 @@ export function onKey(e: KeyboardEvent) {
 
   if (!ctrl && chordKey(key)) { e.preventDefault(); return; }
 
+  // Delete or Backspace with a track header focused removes that track (Ctrl+Z brings it back)
+  const header = (e.target as HTMLElement).closest<HTMLElement>('.track-header');
+  if (header && header === e.target && !ctrl && (key === 'delete' || key === 'backspace')) {
+    e.preventDefault();
+    return send('removeTrack', { track: header.dataset.track });
+  }
+
   const run = noteShortcut(key, ctrl, e.shiftKey) ?? songShortcut(key, ctrl, e.shiftKey);
   if (run) { e.preventDefault(); run(); }
 }
