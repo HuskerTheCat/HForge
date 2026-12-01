@@ -890,6 +890,19 @@ int main()
     recovery.replaceWithText ("not a song");
     check (throws ([&] { song.restore (recovery); }), "a damaged recovery copy errors");
 
+    // recording (no real microphone in tests, so only what's checked before it opens)
+    song.createNew();
+    run (song, "addAudioTrack");
+    const auto audioToRecord = "{\"track\":" + q (tracks (song)[0]["id"]) + "}";
+    check (throws ([&] { run (song, "record", audioToRecord); }), "recording before saving errors");
+
+    song.saveAs (dir.getChildFile ("Record Song.hforge"));
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    check (throws ([&] { run (song, "record", "{\"track\":" + q (tracks (song)[1]["id"]) + "}"); }),
+           "can't record onto a track that plays notes");
+    run (song, "stopRecording");
+    check (song.recordingTrack().isEmpty(), "nothing is recording unless asked");
+
     // MIDI import
     juce::MidiFile midi;
     midi.setTicksPerQuarterNote (480);

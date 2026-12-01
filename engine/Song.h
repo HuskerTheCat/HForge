@@ -63,6 +63,14 @@ namespace hforge
         // when the track is null. The song has to be saved first so there's a folder to copy into.
         void importAudio (te::AudioTrack*, const juce::File&, double startBeat);
 
+        // Records the default microphone onto the track from the playhead until stopRecording,
+        // which turns the take into a clip. Like importAudio it needs the song saved, the take
+        // goes into the song's audio folder.
+        void startRecording (te::AudioTrack&);
+        void stopRecording();
+        juce::String recordingTrack() const;    // id of the track being recorded, empty when not recording
+        float micLevel();                       // how loud the microphone got since the last call, in dB (-100 is silent)
+
         // plays notes in time without the song running, so you can hear what you're clicking
         void preview (te::AudioTrack&, const std::vector<PreviewNote>&);
 
@@ -73,11 +81,14 @@ namespace hforge
         void stopPreview();
         void replaceEdit (std::unique_ptr<te::Edit>, const juce::File&);
         void render (const juce::File&, juce::AudioFormat&, int quality = 0);
+        void stopListening();
 
         te::Engine& engine;
         std::unique_ptr<te::Edit> current;
         Levels meters;                          // after the edit, so it stops listening first
         juce::File songFile;
+        te::WaveInputDevice* listeningTo = nullptr;     // the microphone while recording
+        te::LevelMeasurer::Client micClient;
         std::vector<juce::ValueTree> copied;
         te::AudioTrack::Ptr previewTrack;
         std::vector<PreviewEvent> upcoming;     // in the order they're due

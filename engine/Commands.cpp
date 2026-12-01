@@ -161,6 +161,16 @@ namespace
                           juce::File (need (a, "file").toString()), atLeast (a, "start", 0));
     }
 
+    void record (Song& song, const juce::var& a)
+    {
+        song.startRecording (findTrack (song, a));
+    }
+
+    void stopRecording (Song& song, const juce::var&)
+    {
+        song.stopRecording();
+    }
+
     void removeTrack (Song& song, const juce::var& a)
     {
         song.edit().deleteTrack (&findTrack (song, a));
@@ -914,6 +924,7 @@ namespace
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
         { "moveTrack", { moveTrack } },     { "duplicateTrack", { duplicateTrack } },
         { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
+        { "record", { record } },                                                 { "stopRecording", { stopRecording } },
         { "addEffect", { addTrackEffect } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
         { "moveEffect", { moveTrackEffect } },
         { "openPlugin", { openPlugin } },   { "setAutomation", { setAutomation } },

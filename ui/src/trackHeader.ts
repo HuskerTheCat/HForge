@@ -2,6 +2,8 @@ import { send } from './bridge';
 import { button, drag, el, iconButton, knob, slider } from './dom';
 import { icon } from './icons';
 import { meter } from './meters';
+import { stop } from './playhead';
+import { startTake } from './take';
 import type { Instrument, Track } from './types';
 import { isDrums, redraw, TRACK_COLORS, view, type Panel } from './view';
 
@@ -115,6 +117,14 @@ export function volumeSlider(value: number, commit: (v: number) => void, name = 
   return input;
 }
 
+// records the microphone onto this track from the playhead, click again (or Stop) to end the take
+function recordButton(track: Track) {
+  const here = view.recording === track.id;
+  return iconButton(icon('record'), here ? 'Stop recording' : 'Record from the microphone',
+    () => { if (here) return stop(); startTake(); send('record', { track: track.id }); },
+    { className: 'record' + (here ? ' on' : '') });
+}
+
 export function trackHeader(track: Track) {
   const set = (change: object) => send('setTrack', { track: track.id, ...change });
   const sound = view.song.instruments.find(i => i.id === track.instrument);
@@ -143,6 +153,7 @@ export function trackHeader(track: Track) {
     el('div', { className: 'track-main' },
       el('div', { className: 'row' }, name, moreMenu(track)),
       el('div', { className: 'row' },
+        ...(track.audio ? [recordButton(track)] : []),
         toggle('mute', 'Mute', track.mute, () => set({ mute: !track.mute })),
         toggle('solo', 'Solo', track.solo, () => set({ solo: !track.solo })),
         toggle('line', 'Automation', view.lanesOpen.has(track.id), lanes),

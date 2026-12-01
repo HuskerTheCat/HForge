@@ -237,6 +237,8 @@ juce::var transportState (Song& song)
     const auto time = edit.getTransport().getPosition();
 
     return object ({ { "playing", edit.getTransport().isPlaying() },
+                     { "recording", song.recordingTrack() },
+                     { "micLevel", song.micLevel() },
                      { "seconds", time.inSeconds() },
                      { "beat", edit.tempoSequence.toBeats (time).inBeats() },
                      { "levels", song.levels().take (edit) } });

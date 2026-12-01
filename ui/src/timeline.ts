@@ -359,6 +359,8 @@ function lane(track: Track, width: number) {
     title: 'Click to move the play line, double-click to add a clip',
   }, ...track.clips.map(c => clipBox(c, track)));
 
+  node.dataset.track = track.id;        // the recording block finds its lane by this
+
   const beatAt = (e: MouseEvent) => (e.clientX - node.getBoundingClientRect().left) / view.pxPerBeat;
 
   node.onpointerdown = e => {

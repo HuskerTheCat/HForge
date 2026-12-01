@@ -50,7 +50,10 @@ export interface SongState {
 // how loud each track and the master got since the last update, in dB (-100 is silent, 0 is clipping)
 export interface Levels { master: number; tracks: { id: string; level: number }[] }
 
-export interface TransportState { playing: boolean; seconds: number; beat: number; levels: Levels }
+// recording is the id of the track being recorded, or empty
+export interface TransportState {
+  playing: boolean; recording: string; micLevel: number; seconds: number; beat: number; levels: Levels;
+}
 
 // a .hforge file in Music\HForge, changed is in milliseconds since 1970
 export interface SavedSong { name: string; path: string; changed: number }

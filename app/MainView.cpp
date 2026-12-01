@@ -185,6 +185,7 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "openSong")
         return ifSafeToDiscard ([this, path = args["path"].toString()] { song.open (juce::File (path)); });
     if (command == "audioSettings")  return showAudioSettings();
+    if (command == "useDefaultAudio") return useDefaultAudio();
     if (command == "openInstruments") return (void) hforge::instrumentsFolder().startAsProcess();
 
     if (command == "openSamples")
@@ -244,6 +245,11 @@ void MainView::handle (const juce::String& command, const juce::var& args)
 
         return song.file() == juce::File() ? save (pick) : pick();
     }
+
+    // the take goes next to the song, so a song that was never saved gets saved first
+    if (command == "record")
+        return song.file() == juce::File() ? save ([this, args] { hforge::runCommand (song, "record", args); })
+                                           : hforge::runCommand (song, "record", args);
 
     if (command == "exportWav")
         return chooseFile ("Export WAV", "*.wav", true,
@@ -321,6 +327,31 @@ void MainView::ifSafeToDiscard (std::function<void()> then)
             attempt (then);
         }
     });
+}
+
+// the same as picking "Windows Audio" and the default input and output by hand in the audio dialog
+void MainView::useDefaultAudio()
+{
+    auto& devices = engine->getDeviceManager().deviceManager;
+    devices.setCurrentAudioDeviceType ("Windows Audio", true);
+
+    auto* type = devices.getCurrentDeviceTypeObject();
+    if (type == nullptr || type->getTypeName() != "Windows Audio")
+        throw std::runtime_error ("Windows Audio isn't available");
+
+    type->scanForDevices();
+    const auto input = type->getDeviceNames (true) [type->getDefaultDeviceIndex (true)];
+    const auto output = type->getDeviceNames (false) [type->getDefaultDeviceIndex (false)];
+
+    auto setup = devices.getAudioDeviceSetup();
+    setup.inputDeviceName = input;
+    setup.outputDeviceName = output;
+    setup.useDefaultInputChannels = true;
+    setup.useDefaultOutputChannels = true;
+
+    const auto error = devices.setAudioDeviceSetup (setup, true);
+    if (error.isNotEmpty())
+        throw std::runtime_error (error.toStdString());
 }
 
 void MainView::showAudioSettings()

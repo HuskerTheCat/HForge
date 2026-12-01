@@ -2,7 +2,7 @@ import { clipActions, editingNotes, lastCopy, notesCopied } from './actions';
 import { send } from './bridge';
 import { chordKey } from './chords';
 import { changePicked, copyPicked, duplicatePicked, paste, pickAll } from './notes';
-import { seek } from './playhead';
+import { seek, stop } from './playhead';
 import { clipTrack, isDrums, redraw, selectedClip, view } from './view';
 
 // keys that only mean something while the note editor is open
@@ -26,7 +26,7 @@ function noteShortcut(key: string, ctrl: boolean, shift: boolean) {
 
 function songShortcut(key: string, ctrl: boolean, shift: boolean) {
   const bar = view.song.beatsPerBar;
-  if (key === ' ') return () => send(view.playing ? 'stop' : 'play');
+  if (key === ' ') return () => view.playing ? stop() : send('play');
   if (key === 'delete' || key === 'backspace') return clipActions.remove;
   if (key === 'home') return () => seek(0);
   if (key === 'arrowleft') return () => seek((Math.ceil(view.beat / bar - 0.001) - 1) * bar);

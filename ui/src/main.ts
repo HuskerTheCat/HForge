@@ -7,12 +7,13 @@ import { panel } from './panel';
 import { homeScroll } from './pianoRoll';
 import { drawPlayhead, follow } from './playhead';
 import { sideRail } from './sideRail';
+import { drawRecording } from './take';
 import { onKey } from './shortcuts';
 import { timeline } from './timeline';
 import { topBar } from './topBar';
 import { newTrackPicked, pickNewTrack } from './trackHeader';
 import { transportBar } from './transportBar';
-import { clipTrack, isDrums, onRedraw, selectedClip, view } from './view';
+import { clipTrack, isDrums, onRedraw, redraw, selectedClip, view } from './view';
 
 const root = document.getElementById('app')!;
 const banner = el('div', { id: 'error', hidden: true, onclick: () => { banner.hidden = true; } });
@@ -73,12 +74,19 @@ listen('transport', t => {
   if (!view.song) { send('ready'); return; }     // first state may have been sent too early
   view.beat = t.beat;
   view.playing = t.playing;
+
+  if (t.recording !== view.recording) {      // the record button lights up on the track
+    view.recording = t.recording;
+    redraw();
+  }
+
   const clock = document.getElementById('clock');
   if (clock)
     clock.textContent = `${String(Math.floor(t.seconds / 60)).padStart(2, '0')}:${(t.seconds % 60).toFixed(1).padStart(4, '0')}`;
   follow();
   drawPlayhead();
   drawMeters(t.levels);
+  drawRecording(t.micLevel);
 });
 
 listen('songs', songs => { view.songs = songs; draw(); });

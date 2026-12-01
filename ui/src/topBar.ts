@@ -59,6 +59,7 @@ export function topBar() {
       ['Keyboard shortcuts', showShortcuts],
     ]),
     menu('Settings', [
+      ['Use Windows default audio', () => send('useDefaultAudio')],
       ['Audio…', () => send('audioSettings')],
       ['Instruments folder', () => send('openInstruments')],
       ['Scan for plugins', () => send('scanPlugins')],

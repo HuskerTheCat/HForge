@@ -35,6 +35,7 @@ Song::Song (te::Engine& e) : engine (e)
 
 Song::~Song()
 {
+    stopListening();
     stopPreview();
 }
 
@@ -260,6 +261,91 @@ void Song::importAudio (te::AudioTrack* track, const juce::File& source, double 
     if (te::insertWaveClip (*track, copy.getFileNameWithoutExtension(), copy, { .time = { start, length } },
                             te::DeleteExistingClips::yes) == nullptr)     // it covers whatever was there
         fail ("Couldn't add the clip");
+}
+
+void Song::startRecording (te::AudioTrack& track)
+{
+    if (songFile == juce::File())
+        fail ("Save the song first, then record");
+
+    if (instrumentPlugin (track) != nullptr)
+        fail ("That track plays notes. Pick an audio track");
+
+    auto* microphone = engine.getDeviceManager().getDefaultWaveInDevice();
+
+    if (microphone == nullptr)
+        fail ("No microphone found. Pick an input in Settings > Audio");
+
+    songFile.getParentDirectory().getChildFile ("audio").createDirectory();
+    microphone->setFilenameMask ("%projectdir%/audio/%track%_%take%");
+    microphone->setMonitorMode (te::InputDevice::MonitorMode::off);      // no feedback through the speakers
+    current->setCountInMode (te::Edit::CountIn::oneBar);                 // clicks at the song's tempo before it starts
+
+    if (! microphone->isEnabled())
+        microphone->setEnabled (true);
+
+    stopListening();
+    microphone->levelMeasurer.addClient (micClient);
+    listeningTo = microphone;
+
+    auto& transport = current->getTransport();
+    transport.ensureContextAllocated();
+    auto* input = current->getCurrentPlaybackContext()->getInputFor (microphone);
+
+    if (input == nullptr)
+        fail ("The microphone isn't ready, try again");
+
+    auto target = input->setTarget (track.itemID, true, nullptr);
+
+    if (! target)
+        fail (target.error());
+
+    (*target)->recordEnabled = true;
+    transport.record (false);
+}
+
+void Song::stopRecording()
+{
+    current->getTransport().stop (false, false);        // turns what was recorded into a clip
+
+    stopListening();
+
+    // nothing stays armed, so the song never records by surprise
+    for (auto* input : current->getCurrentPlaybackContext()->getAllInputs())
+        for (auto id : input->getTargets())
+            (void) input->removeTarget (id, nullptr);
+}
+
+// still true during the count-in, the screen counts down until the take starts
+juce::String Song::recordingTrack() const
+{
+    if (! current->getTransport().isRecording())
+        return {};
+
+    for (auto* input : current->getCurrentPlaybackContext()->getAllInputs())
+        if (! input->getTargets().isEmpty())
+            return input->getTargets()[0].toString();
+
+    return {};
+}
+
+void Song::stopListening()
+{
+    if (listeningTo != nullptr)
+        listeningTo->levelMeasurer.removeClient (micClient);
+
+    listeningTo = nullptr;
+}
+
+float Song::micLevel()
+{
+    float loudest = -100.0f;
+
+    if (listeningTo != nullptr)
+        for (int channel = 0; channel < micClient.getNumChannelsUsed(); ++channel)
+            loudest = std::max (loudest, micClient.getAndClearAudioLevel (channel).dB);
+
+    return loudest;
 }
 
 double Song::endBeat() const

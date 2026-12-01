@@ -22,6 +22,7 @@ const PATHS = {
   note: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   undo: '<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>',
   redo: '<path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/>',
+  record: '<circle cx="12" cy="12" r="6" fill="currentColor"/>',
   down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
 };
 
@@ -65,7 +66,6 @@ function draw(paths: string) {
   return node;
 }
 
-// The app logo: the flame bars from the app icon, then the name.
 export function icon(name: keyof typeof PATHS) {
   return draw(PATHS[name]);
 }
@@ -75,6 +75,7 @@ export function effectIcon(name: string) {
   return draw(EFFECT_PATHS[name]);
 }
 
+// The app logo: the flame bars from the app icon, then the name.
 export function logo() {
   const node = document.createElement('strong');
   node.className = 'logo';

@@ -11,6 +11,9 @@ export function seek(beat: number) {
   drawPlayhead();
 }
 
+// Stops the song, and finishes the take if one is being recorded.
+export const stop = () => send(view.recording ? 'stopRecording' : 'stop');
+
 // Press anywhere on a ruler and drag to move the playhead around.
 export function scrub(node: HTMLElement, beatAt: (x: number) => number) {
   node.onpointerdown = e => {

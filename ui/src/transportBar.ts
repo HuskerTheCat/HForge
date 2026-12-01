@@ -3,7 +3,7 @@ import { button, el, iconButton } from './dom';
 import { icon } from './icons';
 import { keyPicker } from './keys';
 import { meter } from './meters';
-import { seek } from './playhead';
+import { seek, stop } from './playhead';
 import { volumeSlider } from './trackHeader';
 import { view } from './view';
 
@@ -27,7 +27,7 @@ export function transportBar() {
       el('span', { id: 'clock', textContent: '00:00.0' }),
       el('div', { className: 'group' },
         iconButton(icon('play'), 'Play (Space)', () => send('play'), { id: 'play' }),
-        iconButton(icon('stop'), 'Stop (Space)', () => send('stop')),
+        iconButton(icon('stop'), 'Stop (Space)', stop),
         iconButton(icon('start'), 'Back to start (Home)', () => seek(0)),
         iconButton(icon('back'), 'Back a bar (←)', () => seek((Math.ceil(view.beat / bar - 0.001) - 1) * bar)),
         iconButton(icon('forward'), 'Forward a bar (→)', () => seek((Math.floor(view.beat / bar + 0.001) + 1) * bar))),

@@ -5,6 +5,9 @@ export type Panel = '' | 'instrument' | 'chords' | 'effects' | 'roll';
 
 export const view = {
   song: undefined as unknown as SongState,
+  recording: '',              // id of the track being recorded
+  recordFrom: 0,              // beat the take starts at, the count-in plays before it
+  take: [] as { beat: number; level: number }[],      // how loud the microphone was along the take, in dB
   home: true,                 // showing the song picker instead of the editor
   songs: [] as SavedSong[],   // what the song picker lists
   pxPerBeat: 16,

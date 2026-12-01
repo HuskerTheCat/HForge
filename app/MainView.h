@@ -25,6 +25,7 @@ private:
     void sendState();
     void sendSongs();       // every song in the songs folder, newest first
     void showAudioSettings();
+    void useDefaultAudio();
     void timerCallback() override;
     void autosave();
     void recover();         // the unsaved song from before a crash
