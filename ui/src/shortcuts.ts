@@ -49,6 +49,8 @@ export function onKey(e: KeyboardEvent) {
   if ((e.target as HTMLElement).matches('input:not([type=range]), select')) return;
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
+  // arrows on a slider move the slider, not the play line too
+  if ((e.target as HTMLElement).matches('input[type=range]') && key.startsWith('arrow')) return;
 
   if (!ctrl && chordKey(key)) { e.preventDefault(); return; }
 
