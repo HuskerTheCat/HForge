@@ -79,10 +79,10 @@ const EFFECT_PATHS: Record<string, string> = {
 const INSTRUMENT_PATHS: Record<string, string> = {
   'Piano': PATHS.keys,
   'Mallets': '<rect x="4" y="5" width="16" height="3" rx="1.5"/><rect x="6" y="10" width="12" height="3" rx="1.5"/><rect x="8" y="15" width="8" height="3" rx="1.5"/>',
-  'Organ': '<path d="M4 18V10M8 18V5M12 18V8M16 18V5M20 18V10M3 21h18"/>',
-  'Guitar': '<circle cx="8" cy="16" r="4.5"/><path d="M11.5 12.5L20 4M17 3l4 4"/>',
+  'Organ': '<path d="M6 11V4M10 11V3M14 11V3M18 11V4"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M8 13v8M12 13v8M16 13v8"/>',
+  'Guitar': '<g transform="rotate(45 12 12)"><path d="M12 10V3"/><rect x="10.5" y="0.8" width="3" height="3" rx="0.8"/><path d="M12 10c-2.4 0-3.6 1.4-3.6 3 0 1.2.8 1.9 1.4 2.2C8.6 15.8 7.6 17 7.6 18.4 7.6 20.4 9.5 22 12 22s4.4-1.6 4.4-3.6c0-1.4-1-2.6-2.2-3.2.6-.3 1.4-1 1.4-2.2 0-1.6-1.2-3-3.6-3z"/><circle cx="12" cy="16.5" r="1.6"/></g>',
   'Bass': '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M8 7h.01M12 7h.01M16 7h.01" stroke-width="3"/>',
-  'Strings': '<ellipse cx="12" cy="15" rx="5" ry="6"/><path d="M12 9V3M10 15h4M9 21h6"/>',
+  'Strings': '<path d="M12 8V2.5"/><circle cx="12" cy="2.5" r="1.2"/><path d="M12 8c-2.6 0-4.2 1.5-4.2 3.4 0 1.2.7 2 1.5 2.4-1 .6-1.9 1.6-1.9 3 0 2.3 2.1 4.2 4.6 4.2s4.6-1.9 4.6-4.2c0-1.4-.9-2.4-1.9-3 .8-.4 1.5-1.2 1.5-2.4C16.2 9.5 14.6 8 12 8z"/><path d="M12 14v4"/>',
   'Brass': '<path d="M3 10h8l9-4v12l-9-4H3zM7 14v3a2 2 0 0 0 4 0v-3"/>',
   'Woodwind': '<path d="M3 17L17 3l4 4L7 21zM9 11l2 2M13 7l2 2"/>',
   'Synth': '<path d="M3 18L9 6v12l6-12v12l6-6"/>',
