@@ -193,28 +193,31 @@ void Song::rename (const juce::String& wanted)
     if (to == name())
         return;
 
-    auto folder = songFile.getParentDirectory();
+    const auto original = songFile;
+    auto folder = original.getParentDirectory();
+    const bool ownFolder = folder.getFileName() == name();
+    const auto movedFolder = ownFolder ? folder.getSiblingFile (to) : folder;
+    const auto renamed = movedFolder.getChildFile (to + ".hforge");
 
-    if (folder.getFileName() == name())
-    {
-        const auto moved = folder.getSiblingFile (to);
-
-        if (moved.exists())
-            fail ("There's already a song called " + to);
-        if (! folder.moveFileTo (moved))
-            fail ("Couldn't rename " + folder.getFullPathName());
-
-        folder = moved;
-    }
-
-    const auto renamed = folder.getChildFile (to + ".hforge");
-
-    if (renamed.exists())
+    if (ownFolder ? movedFolder.exists() : renamed.exists())
         fail ("There's already a song called " + to);
-    if (! folder.getChildFile (songFile.getFileName()).moveFileTo (renamed))
-        fail ("Couldn't rename the song file");
 
-    songFile = renamed;
+    // The open song keeps its audio files locked, and Windows won't rename a folder
+    // with open files in it. So save, close it, rename, and open it again.
+    save();
+    createNew();
+
+    juce::String problem;
+
+    if (ownFolder && ! folder.moveFileTo (movedFolder))
+        problem = "Couldn't rename " + folder.getFullPathName();
+    else if (! movedFolder.getChildFile (original.getFileName()).moveFileTo (renamed))
+        problem = "Couldn't rename the song file";
+
+    open (problem.isEmpty() ? renamed : original);
+
+    if (problem.isNotEmpty())
+        fail (problem);
 }
 
 void Song::saveCopy (const juce::File& copy)

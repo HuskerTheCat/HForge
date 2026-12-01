@@ -436,9 +436,11 @@ export function timeline() {
   // the wheel pans along the song, Shift+wheel scrolls the tracks, Ctrl+wheel zooms
   node.onwheel = e => {
     if (e.deltaX) return;     // a touchpad swipe sideways already pans
+    if (e.ctrlKey) { e.preventDefault(); return zoomTimeline(e.deltaY < 0 ? 1.25 : 0.8); }
+    // over the track headers the wheel scrolls up and down the tracks, the normal way
+    if ((e.target as HTMLElement).closest('.track-header, .folder-header, .corner')) return;
     e.preventDefault();
-    if (e.ctrlKey) zoomTimeline(e.deltaY < 0 ? 1.25 : 0.8);
-    else if (e.shiftKey) node.scrollTop += e.deltaY;
+    if (e.shiftKey) node.scrollTop += e.deltaY;
     else node.scrollLeft += e.deltaY;
   };
   return node;

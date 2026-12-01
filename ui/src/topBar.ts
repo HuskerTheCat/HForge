@@ -39,7 +39,7 @@ function songName(saved: boolean, label: string) {
     if (e.key === 'Enter' || e.key === 'Escape') input.blur();
   };
   input.onchange = () => send('renameSong', { name: input.value });
-  return el('div', { className: 'song-name' }, input, el('span', { textContent: label.slice(name.length) }));
+  return el('div', { className: 'song-name' }, input);
 }
 
 export function topBar() {
@@ -71,10 +71,12 @@ export function topBar() {
     menu('Settings', [
       ['Use Windows default audio', () => send('useDefaultAudio')],
       ['Audio…', () => send('audioSettings')],
+      ['Calibrate microphone…', () => send('calibrateMic')],
       ['Instruments folder', () => send('openInstruments')],
       ['Scan for plugins', () => send('scanPlugins')],
       ['Plugins folder', () => send('openPluginsFolder')],
     ]),
+    button('Hear note', () => send('hearNote')),     // opens or closes the popup that names the note you hum
     iconButton(icon('undo'), 'Undo (Ctrl+Z)', () => send('undo'), { disabled: !song.canUndo }),
     iconButton(icon('redo'), 'Redo (Ctrl+Y)', () => send('redo'), { disabled: !song.canRedo }),
     songName(song.saved, song.name + (song.unsaved ? ' •' : '')),
