@@ -50,7 +50,8 @@ export const clipActions = {
   copy() {
     if (view.clipIds.size) copiedClips = [...view.clipIds];
   },
-  // the copied clips keep their spacing: the first one lands at the play line on the picked track
+  // the copied clips keep their spacing and land at the play line. Clips from one track go to the
+  // picked track, clips from several tracks go back to their own tracks so notes don't end up on the wrong sound
   paste() {
     const copied = view.song.tracks.flatMap((track, index) =>
       track.clips.filter(c => copiedClips.includes(c.id)).map(clip => ({ clip, index })));
@@ -59,7 +60,7 @@ export const clipActions = {
 
     const first = Math.min(...copied.map(c => c.clip.start));
     const top = Math.min(...copied.map(c => c.index)), bottom = Math.max(...copied.map(c => c.index));
-    const down = Math.min(picked - top, view.song.tracks.length - 1 - bottom);
+    const down = top === bottom ? picked - top : 0;
     const at = view.snap ? Math.round(view.beat) : view.beat;
 
     pasteAll(copied.map(c => ({ clip: c.clip.id, track: view.song.tracks[c.index + down].id, start: at + c.clip.start - first })));
