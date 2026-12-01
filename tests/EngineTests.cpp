@@ -107,7 +107,8 @@ int main (int argc, char** argv)
 
     Song song (*engine);
 
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("hforge-tests");
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                   .getChildFile ("hforge-tests-" + juce::String (juce::Time::currentTimeMillis()));      // one per run, so runs at the same time don't wipe each other's files
     dir.deleteRecursively();
     dir.createDirectory();
 
