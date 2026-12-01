@@ -10,7 +10,12 @@ export const editingNotes = () =>
 
 // where the next copies will land, so they get picked and the next Ctrl+D goes after them
 let pickClipsAt: { track: string; start: number }[] = [];
-let copiedClips: string[] = [];
+// what Ctrl+C or Ctrl+X took, in the order the engine keeps them: the track row and start of each
+let copiedClips: { index: number; start: number }[] = [];
+
+// Ctrl+V pastes whatever got copied last, notes or clips
+export let lastCopy: 'notes' | 'clips' = 'notes';
+export function notesCopied() { lastCopy = 'notes'; }
 
 export function pickPendingClips() {
   if (!pickClipsAt.length) return;
@@ -47,23 +52,38 @@ export const clipActions = {
     const first = Math.min(...picked.map(p => p.clip.start));
     pasteAll(picked.map(p => ({ clip: p.clip.id, track: p.track.id, start: end + p.clip.start - first })));
   },
+  // the engine keeps a copy, so pasting still works after the clips are deleted
   copy() {
-    if (view.clipIds.size) copiedClips = [...view.clipIds];
+    const picked = pickedClips();
+    if (!picked.length) return;
+    copiedClips = picked.map(p => ({ index: p.index, start: p.clip.start }));
+    lastCopy = 'clips';
+    send('copyClips', { clips: picked.map(p => ({ clip: p.clip.id })) });
+  },
+  cut() {
+    if (!view.clipIds.size) return;
+    clipActions.copy();
+    send('removeClips', { clips: [...view.clipIds].map(clip => ({ clip })) });
   },
   // the copied clips keep their spacing and land at the play line. Clips from one track go to the
   // picked track, clips from several tracks go back to their own tracks so notes don't end up on the wrong sound
   paste() {
-    const copied = view.song.tracks.flatMap((track, index) =>
-      track.clips.filter(c => copiedClips.includes(c.id)).map(clip => ({ clip, index })));
     const picked = view.song.tracks.findIndex(t => t.id === view.trackId);
-    if (!copied.length || picked < 0) return;
+    if (!copiedClips.length || picked < 0) return;
 
-    const first = Math.min(...copied.map(c => c.clip.start));
-    const top = Math.min(...copied.map(c => c.index)), bottom = Math.max(...copied.map(c => c.index));
+    const first = Math.min(...copiedClips.map(c => c.start));
+    const top = Math.min(...copiedClips.map(c => c.index)), bottom = Math.max(...copiedClips.map(c => c.index));
     const down = top === bottom ? picked - top : 0;
     const at = view.snap ? Math.round(view.beat) : view.beat;
 
-    pasteAll(copied.map(c => ({ clip: c.clip.id, track: view.song.tracks[c.index + down].id, start: at + c.clip.start - first })));
+    // a track row that's gone sends no id, and the engine says so
+    const clips = copiedClips.map(c => ({ track: view.song.tracks[c.index + down]?.id ?? '', start: at + c.start - first }));
+    pickClipsAt = clips;
+    send('pasteCopied', { clips });
+  },
+  deselect() {
+    view.clipIds.clear();
+    view.clipId = '';
   },
   selectAll() {
     const all = view.song.tracks.flatMap(t => t.clips);
