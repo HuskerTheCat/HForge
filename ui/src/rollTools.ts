@@ -28,38 +28,52 @@ export function rollTools(clip: Clip) {
     v => changePicked(() => ({ velocity: v })));
   velocity.disabled = none;
 
+  const section = (name: string, ...rows: HTMLElement[]) => el('section', { className: 'group' }, title(name), ...rows);
+  const tools: [typeof view.rollTool, string, string][] = [
+    ['select', '⬚ Select', 'Drag a box to pick notes, then drag them together'],
+    ['draw', '✎ Draw', 'Click or drag empty space to make a note'],
+    ['velocity', '◢ Velocity', 'Drag a note up or down to set how hard it is hit'],
+    ['erase', '⌫ Erase', 'Click or drag across notes to delete them'],
+  ];
+  const hints = {
+    select: 'Drag a box to pick notes. Drag a picked note to move them all, Ctrl+drag to copy.',
+    draw: 'Click or drag empty space to draw. Drag a note to move it, drag either end to resize. Shift+drag boxes notes.',
+    velocity: 'Drag a note up to hit harder, down for softer. Picked notes change together.',
+    erase: 'Click or drag across notes to delete them. Right-click deletes in any tool.',
+  };
+
   return el('aside', { className: 'roll-tools' },
-    title(none ? 'All notes' : `${picked.length} selected`),
-    row('Velocity', velocity),
-    row('Pitch',
-      button('▲', () => changePicked(n => ({ pitch: n.pitch + 1 })), { disabled: none, title: 'Up (↑)' }),
-      button('▼', () => changePicked(n => ({ pitch: n.pitch - 1 })), { disabled: none, title: 'Down (↓)' }),
-      button('+8ve', () => changePicked(n => ({ pitch: n.pitch + 12 })), { disabled: none, title: 'Shift+↑' }),
-      button('−8ve', () => changePicked(n => ({ pitch: n.pitch - 12 })), { disabled: none, title: 'Shift+↓' })),
-    row(button('Duplicate', duplicatePicked, { disabled: none, title: 'Ctrl+D' }),
-      button('Delete', deletePicked, { disabled: none, title: 'Del' })),
+    el('div', { className: 'tool-switch' }, ...tools.map(([id, label, hint]) =>
+      button(label, () => { view.rollTool = id; redraw(); }, { className: view.rollTool === id ? 'on' : '', title: hint }))),
+    el('p', { className: 'hint', textContent: hints[view.rollTool] }),
 
-    title('Timing'),
-    row('Grid', choose(sizes, String(view.snapSize), 'Grid', v => { view.snapSize = Number(v); redraw(); }),
-      button('Snap', () => { view.snap = !view.snap; redraw(); }, { className: view.snap ? 'on' : '' })),
-    row(button('Quantize', () => tool('quantize', { grid: view.snapSize }), { title: 'Pull note starts onto the grid' }),
-      button('Set length', () => changePicked(() => ({ length: minLength() })),
-        { disabled: none, title: 'Make picked notes one grid step long' }),
-      button('Glue', () => tool('glue'), { title: 'Join notes of the same pitch' })),
+    section(none ? 'All notes' : `${picked.length} selected`,
+      row('Velocity', velocity),
+      row('Pitch',
+        button('▲', () => changePicked(n => ({ pitch: n.pitch + 1 })), { disabled: none, title: 'Up (↑)' }),
+        button('▼', () => changePicked(n => ({ pitch: n.pitch - 1 })), { disabled: none, title: 'Down (↓)' }),
+        button('+8ve', () => changePicked(n => ({ pitch: n.pitch + 12 })), { disabled: none, title: 'Shift+↑' }),
+        button('−8ve', () => changePicked(n => ({ pitch: n.pitch - 12 })), { disabled: none, title: 'Shift+↓' })),
+      row(button('Duplicate', duplicatePicked, { disabled: none, title: 'Ctrl+D' }),
+        button('Delete', deletePicked, { disabled: none, title: 'Del' }))),
 
-    title('Key'),
-    row(keyPicker(), button('Snap to key', () => tool('snapToKey', { root: view.keyRoot, minor: view.minor }))),
+    section('Timing',
+      row('Grid', choose(sizes, String(view.snapSize), 'Grid', v => { view.snapSize = Number(v); redraw(); }),
+        button('Snap', () => { view.snap = !view.snap; redraw(); }, { className: view.snap ? 'on' : '' })),
+      row(button('Quantize', () => tool('quantize', { grid: view.snapSize }), { title: 'Pull note starts onto the grid' }),
+        button('Set length', () => changePicked(() => ({ length: minLength() })),
+          { disabled: none, title: 'Make picked notes one grid step long' }),
+        button('Glue', () => tool('glue'), { title: 'Join notes of the same pitch' }))),
 
-    title('MIDI tools'),
-    row(choose(sizes, String(arpRate), 'Arpeggio speed', v => { arpRate = Number(v); }),
-      choose([['up', 'up'], ['down', 'down'], ['up and down', 'updown']], arpPattern, 'Arpeggio pattern',
-        v => { arpPattern = v; }),
-      button('Arpeggiate', () => tool('arpeggiate', { rate: arpRate, pattern: arpPattern }))),
-    row(button('Strum ↑', () => tool('strum', { down: false })), button('Strum ↓', () => tool('strum', { down: true })),
-      button('Humanize', () => tool('humanize'), { title: 'Nudge timing and velocity a little' })),
+    section('Key',
+      row(keyPicker(), button('Snap to key', () => tool('snapToKey', { root: view.keyRoot, minor: view.minor })))),
 
-    el('p', { className: 'hint', textContent:
-      'Click or drag empty space to draw. Drag a note to move it, drag either end to resize, ' +
-      'Ctrl+drag to copy. Shift+drag boxes notes, Shift+click adds one. Right-click deletes.' }),
+    section('MIDI tools',
+      row('Arpeggio', choose(sizes, String(arpRate), 'Arpeggio speed', v => { arpRate = Number(v); }),
+        choose([['up', 'up'], ['down', 'down'], ['up and down', 'updown']], arpPattern, 'Arpeggio pattern',
+          v => { arpPattern = v; })),
+      row(button('Arpeggiate', () => tool('arpeggiate', { rate: arpRate, pattern: arpPattern }))),
+      row(button('Strum ↑', () => tool('strum', { down: false })), button('Strum ↓', () => tool('strum', { down: true })),
+        button('Humanize', () => tool('humanize'), { title: 'Nudge timing and velocity a little' }))),
   );
 }

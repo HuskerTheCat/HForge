@@ -19,6 +19,7 @@ export const view = {
   repeat: false,              // true: stretching a note clip copies its notes into the new part, false: leaves it blank
   snapSize: 0.25,             // beats, used in the piano roll
   rollZoom: 48,               // pixels per beat in the piano roll
+  rollTool: 'draw' as 'select' | 'draw' | 'velocity' | 'erase',   // what dragging does in the piano roll
   noteLength: 0.5,            // length of the next note you draw
   drumStep: 0.25,             // beats per square in the drum grid
   drumVelocity: 100,          // how hard new drum hits are

@@ -45,6 +45,38 @@ function dragged(clip: Clip, grabbed: Note, notes: Note[], mode: 'move' | 'left'
   });
 }
 
+// Erase tool: every note the mouse passes over while held down goes when it's let go.
+function eraseSweep(clip: Clip, e: PointerEvent) {
+  const hit = new Set<HTMLElement>();
+  const touch = (x: number, y: number) => {
+    const node = document.elementFromPoint(x, y)?.closest<HTMLElement>('.note');
+    if (node) { hit.add(node); node.style.opacity = '0.15'; }
+  };
+  touch(e.clientX, e.clientY);
+  const move = (m: PointerEvent) => touch(m.clientX, m.clientY);
+  window.addEventListener('pointermove', move);
+  drag(e, () => {}, () => {
+    window.removeEventListener('pointermove', move);
+    const keys = new Set([...hit].map(node => node.dataset.key));
+    removeNotes(clip.notes.flatMap((n, i) => keys.has(noteKey(n)) ? [i] : []));
+    view.picked.clear();
+  });
+}
+
+// Velocity tool: drag a note up for harder, down for softer. Picked notes all change together.
+function setVelocity(clip: Clip, note: Note, e: PointerEvent) {
+  if (!view.picked.has(noteKey(note))) pick([note]);
+  const picked = pickedNotes(clip);
+  const change = (dy: number) => Math.round(-dy * 0.6);
+  const nodes = picked.map(n => document.querySelector<HTMLElement>(`.note[data-key="${noteKey(n)}"]`)!);
+  drag(e, (_, dy) => nodes.forEach((node, i) =>
+    { node.style.opacity = String(0.45 + 0.55 * clamp(picked[i].velocity + change(dy), 1, 127) / 127); }),
+    (_, dy) => {
+      if (!change(dy)) { redraw(); return; }
+      changePicked(n => ({ velocity: clamp(n.velocity + change(dy), 1, 127) }));
+    });
+}
+
 function noteBox(clip: Clip, note: Note) {
   const node = el('div', {
     className: 'note' + (view.picked.has(noteKey(note)) ? ' selected' : ''),
@@ -59,6 +91,8 @@ function noteBox(clip: Clip, note: Note) {
     e.stopPropagation();
     if (e.button === 2) { removeNotes([clip.notes.indexOf(note)]); return; }
     if (e.button !== 0) return;
+    if (view.rollTool === 'erase') return eraseSweep(clip, e);
+    if (view.rollTool === 'velocity') return setVelocity(clip, note, e);
 
     if (e.shiftKey) {     // add to or take out of the selection
       if (!view.picked.delete(noteKey(note))) view.picked.add(noteKey(note));
@@ -175,9 +209,11 @@ function noteGrid(clip: Clip, width: number) {
   grid.oncontextmenu = e => e.preventDefault();
   grid.onpointerdown = e => {
     if (e.button !== 0) return;
-    if (e.shiftKey) boxSelect(grid, clip, e);
-    else drawNote(grid, clip, e);
+    if (view.rollTool === 'erase') eraseSweep(clip, e);
+    else if (view.rollTool === 'draw' && !e.shiftKey) drawNote(grid, clip, e);
+    else boxSelect(grid, clip, e);
   };
+  grid.classList.add(`tool-${view.rollTool}`);
   return grid;
 }
 

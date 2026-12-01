@@ -211,8 +211,17 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .key-picker { display: inline-flex; gap: 4px; }
 
 .roll { flex: 1; display: flex; min-height: 0; }
-.roll-tools { width: 270px; flex: none; overflow: auto; padding: 0 10px 10px; border-right: 1px solid var(--line); background: var(--panel); }
+.roll-tools { width: 270px; flex: none; overflow: auto; padding: 10px; border-right: 1px solid var(--line); background: var(--panel); }
 .roll-tools .row { flex-wrap: wrap; }
+.roll-tools .hint { margin: 6px 0 10px; }
+.tool-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.tool-switch button { padding: 5px 8px; }
+.roll-tools .group { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 2px; }
+.roll-tools .group:first-of-type { border-top: 0; margin-top: 0; }
+.grid.tool-select { cursor: default; }
+.grid.tool-velocity .note { cursor: ns-resize; }
+.grid.tool-erase { cursor: not-allowed; }
+.grid.tool-erase .note { cursor: not-allowed; }
 #roll-scroll { flex: 1; overflow: auto; }
 .roll-top { display: flex; position: sticky; top: 0; z-index: 4; width: max-content; background: var(--panel); }
 .roll-corner { width: 48px; flex: none; position: sticky; left: 0; z-index: 5; background: var(--panel); }
