@@ -7,6 +7,8 @@ import { panText, volumeSlider } from './trackHeader';
 import type { Track } from './types';
 import { redraw, view } from './view';
 
+const BUSES = ['Reverb', 'Delay'];       // the engine's send buses, in order
+
 const dbText = (db: number) => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
 
 // the fader and the meter side by side, with the level written under them
@@ -29,9 +31,17 @@ function trackStrip(track: Track) {
     onclick: () => { view.trackId = track.id; redraw(); } });
   name.style.borderTopColor = track.color;
 
+  // how much of the track goes to each shared bus, a bus's own track doesn't send
+  const sends = track.isReturn ? [] : BUSES.map((bus, i) =>
+    el('label', { className: 'send' },
+      knob(0, 1, track.sends[i], `${bus} send: ${Math.round(track.sends[i] * 100)}% (drag up or down)`,
+        amount => send('setSend', { track: track.id, bus: i, amount })),
+      el('small', { textContent: bus.slice(0, 3) })));
+
   return el('div', { className: 'strip' + (view.trackId === track.id ? ' selected' : '') },
     name,
     knob(-1, 1, track.pan, `Pan: ${panText(track.pan)} (double-click to centre)`, pan => set({ pan })),
+    ...sends,
     ...levels(track.id, track.volume, 'Volume', volume => set({ volume })),
     el('div', { className: 'row' },
       toggle('mute', 'Mute', track.mute, () => set({ mute: !track.mute })),

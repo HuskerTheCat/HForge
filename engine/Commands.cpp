@@ -360,6 +360,11 @@ namespace
         }
     }
 
+    void setSend (Song& song, const juce::var& a)
+    {
+        song.setSend (findTrack (song, a), (int) num (a, "bus"), (float) num (a, "amount"));
+    }
+
     void freezeTrack (Song& song, const juce::var& a)
     {
         auto& track = findTrack (song, a);
@@ -1436,6 +1441,7 @@ namespace
         { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },      { "stretchClip", { stretchClip } }, { "crossfadeClip", { crossfadeClip } },
         { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
         { "joinClips", { joinClips } },
+        { "setSend", { setSend } },
         { "addMarker", { addMarker } },     { "setMarker", { setMarker } },       { "removeMarker", { removeMarker } },
         { "addNotes", { addNotes } },       { "addHummed", { addHummed } },       { "setNotes", { setNotes } },
         { "removeNotes", { removeNotes } }, { "quantize", { quantize } },         { "humanize", { humanize } },

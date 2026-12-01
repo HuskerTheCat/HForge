@@ -391,3 +391,4 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .meter.tall i { background: linear-gradient(0deg, #6fcf6f 0 70%, #f0b34a 70% 90%, #ef5350 90%); clip-path: inset(100% 0 0 0); }
 .readout { color: var(--dim); font-size: 11px; }
 .strip .row { display: flex; gap: 4px; }
+.strip .send { display: flex; align-items: center; gap: 4px; color: var(--dim); font-size: 10px; }

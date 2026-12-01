@@ -66,6 +66,10 @@ namespace hforge
         te::AudioTrack& addTrack (const juce::String& instrument);
         te::AudioTrack& addAudioTrack();        // no instrument, it plays sound files
 
+        // Sends some of the track to a shared bus (0 is a reverb, 1 is a delay), 0 to 1. The first send to a
+        // bus makes the bus's own track, which plays it. 0 turns the send off.
+        void setSend (te::AudioTrack&, int bus, float amount);
+
         // Copies the file into the song's audio folder and puts it on the track, or on a new audio track
         // when the track is null. The song has to be saved first so there's a folder to copy into.
         // When the file's own tempo is given (more than 0) it's stretched to the song's tempo and follows it.

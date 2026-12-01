@@ -3,6 +3,7 @@
 #include "Effects.h"
 #include "Instruments.h"
 #include "Plugins.h"
+#include "Sends.h"
 #include "SoundFontPlugin.h"
 
 namespace hforge
@@ -327,6 +328,38 @@ te::AudioTrack& Song::addAudioTrack()
 
     track->setName ("Audio");
     return *track;
+}
+
+void Song::setSend (te::AudioTrack& track, int bus, float amount)
+{
+    setSendAmount (track, bus, amount);
+
+    if (amount <= 0.0f || returnTrack (*current, bus) != nullptr)
+        return;
+
+    // a track that plays the bus through its effect, all effect and none of the dry sound
+    auto& bust = addAudioTrack();
+    bust.setName (sendBusName (bus));
+
+    auto receiver = current->getPluginCache().createNewPlugin (te::AuxReturnPlugin::xmlTypeName, {});
+
+    if (receiver == nullptr)
+        fail ("Couldn't make the " + sendBusName (bus) + " bus");
+
+    bust.pluginList.insertPlugin (receiver, 0, nullptr);
+    dynamic_cast<te::AuxReturnPlugin&> (*receiver).busNumber = bus;
+    addEffect (bust, sendBusEffect (bus), 0);
+
+    for (auto plugin : bust.pluginList)
+    {
+        if (! isEffect (*plugin))
+            continue;
+
+        setEffectValue (*plugin, bus == 0 ? "wet" : "mix", 1.0f);
+
+        if (bus == 0)
+            setEffectValue (*plugin, "dry", 0.0f);
+    }
 }
 
 te::WaveAudioClip& Song::importAudio (te::AudioTrack* track, const juce::File& source, double startBeat, double fileBpm)

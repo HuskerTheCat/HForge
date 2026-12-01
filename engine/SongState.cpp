@@ -5,6 +5,7 @@
 #include "Instruments.h"
 #include "Plugins.h"
 #include "Loops.h"
+#include "Sends.h"
 #include "Samples.h"
 
 namespace hforge
@@ -160,6 +161,11 @@ namespace
         auto synth = instrumentPlugin (track);
         auto external = dynamic_cast<te::ExternalPlugin*> (synth);
 
+
+        juce::Array<juce::var> sends;      // how much goes to each bus
+        for (int bus = 0; bus < sendBusCount; ++bus)
+            sends.add (sendAmount (track, bus));
+
         return object ({ { "id", track.itemID.toString() },
                          { "name", track.getName() },
                          { "color", "#" + trackColour (track).toDisplayString (false).toLowerCase() },
@@ -175,6 +181,8 @@ namespace
                          { "pan", mixer->getPan() },
                          { "effects", effects },
                          { "knobs", all },
+                         { "sends", sends },
+                         { "isReturn", isReturn (track) },
                          { "automation", lines },
                          { "clips", clips } });
     }

@@ -319,6 +319,24 @@ int main (int argc, char** argv)
     const auto loud = peak (wav);
     check (loud > 0.01f, "export has sound");
 
+    // shared sends: some of the track goes to a reverb bus, which is a track of its own
+    run (song, "setSend", "{\"track\":" + track + ",\"bus\":0,\"amount\":0.5}");
+    check (tracks (song).size() == 2 && tracks (song)[1]["name"] == "Reverb" && (bool) tracks (song)[1]["isReturn"]
+             && ! (bool) tracks (song)[0]["isReturn"] && near (tracks (song)[0]["sends"][0], 0.5)
+             && near (tracks (song)[0]["sends"][1], 0), "a send makes its bus track");
+    song.exportWav (dir.getChildFile ("send.wav"));
+    check (difference (audio (wav), audio (dir.getChildFile ("send.wav"))) > 0.005f, "the send adds reverb to the sound");
+    run (song, "setSend", "{\"track\":" + track + ",\"bus\":0,\"amount\":0.25}");
+    check (tracks (song).size() == 2 && near (tracks (song)[0]["sends"][0], 0.25), "a second send reuses the bus track");
+    run (song, "setSend", "{\"track\":" + track + ",\"bus\":0,\"amount\":0}");
+    song.exportWav (dir.getChildFile ("sendoff.wav"));
+    check (difference (audio (wav), audio (dir.getChildFile ("sendoff.wav"))) < 0.002f, "send off gives the dry sound back");
+    check (throws ([&] { run (song, "setSend", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"bus\":0,\"amount\":1}"); }),
+           "a bus can't send to a bus");
+    check (throws ([&] { run (song, "setSend", "{\"track\":" + track + ",\"bus\":5,\"amount\":1}"); }), "no such bus errors");
+    run (song, "removeTrack", "{\"track\":" + q (tracks (song)[1]["id"]) + "}");
+    check (tracks (song).size() == 1, "the bus track can be removed");
+
     run (song, "setSong", R"({"masterVolume":-40})");
     song.exportWav (dir.getChildFile ("quiet.wav"));
     check (peak (dir.getChildFile ("quiet.wav")) < loud * 0.1f, "export follows master volume");

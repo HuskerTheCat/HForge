@@ -30,6 +30,8 @@ export interface Track {
   folder: string;                    // the folder it's in, empty when it's in none
   audio: boolean;                    // plays sound files, no instrument
   mute: boolean; solo: boolean; volume: number; pan: number;
+  sends: number[];                   // 0 to 1 sent to each bus: reverb, delay
+  isReturn: boolean;                 // a bus's own track, which plays what the sends bring in
   frozen: boolean;                   // plays its rendered sound, so its clips and effects are locked
   plugin: string; error: string;     // plugin is set when the instrument is a VST3
   effects: Effect[];

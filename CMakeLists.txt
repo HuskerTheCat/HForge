@@ -58,6 +58,7 @@ target_sources(hforge_engine INTERFACE
     engine/Samples.cpp
     engine/Levels.cpp
     engine/MicCalibration.cpp
+    engine/Sends.cpp
     engine/PitchDetector.cpp
     engine/HumNotes.cpp
     engine/Commands.cpp
