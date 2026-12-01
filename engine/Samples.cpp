@@ -1,4 +1,5 @@
 #include "Samples.h"
+#include "AppFolders.h"
 
 namespace hforge
 {
@@ -65,7 +66,7 @@ namespace
 
 juce::File samplesFolder()
 {
-    return juce::File (juce::CharPointer_UTF8 (HFORGE_SAMPLES_DIR));
+    return appFolder ("samples");
 }
 
 const std::vector<Sample>& samples()   { return library().list; }

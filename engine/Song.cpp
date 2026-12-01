@@ -1,4 +1,5 @@
 #include "Song.h"
+#include "AppFolders.h"
 #include "Effects.h"
 #include "Instruments.h"
 #include "Plugins.h"
@@ -466,7 +467,7 @@ void Song::exportFlac (const juce::File& file)
 
 void Song::exportMp3 (const juce::File& file)
 {
-    te::LibLameEncoderAudioFormat mp3 (HFORGE_LAME_DLL);
+    te::LibLameEncoderAudioFormat mp3 (appFolder ("lib").getChildFile ("libmp3lame.dll").getFullPathName());
 
     if (! mp3.isLibraryLoaded())
         fail ("MP3 export needs lib/libmp3lame.dll in the HForge folder");

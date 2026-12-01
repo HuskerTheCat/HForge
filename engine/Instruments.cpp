@@ -1,4 +1,5 @@
 #include "Instruments.h"
+#include "AppFolders.h"
 #include <tsf.h>
 
 namespace hforge
@@ -60,7 +61,7 @@ namespace
 
 juce::File instrumentsFolder()
 {
-    return juce::File (juce::CharPointer_UTF8 (HFORGE_INSTRUMENTS_DIR));
+    return appFolder ("instruments");
 }
 
 const std::vector<Instrument>& instruments()   { return library().list; }

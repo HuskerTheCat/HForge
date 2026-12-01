@@ -77,10 +77,7 @@ target_compile_definitions(hforge_engine INTERFACE
     TRACKTION_AIR_WINDOWS=1
     TRACKTION_ENABLE_LIBLAME=1
     _USE_MATH_DEFINES       # airwindows wants M_PI on windows
-    HFORGE_INSTRUMENTS_DIR="${CMAKE_SOURCE_DIR}/instruments"
-    HFORGE_SAMPLES_DIR="${CMAKE_SOURCE_DIR}/samples"
-    HFORGE_LAME_DLL="${CMAKE_SOURCE_DIR}/lib/libmp3lame.dll"
-    HFORGE_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins")
+)
 target_link_libraries(hforge_engine INTERFACE
     tracktion::tracktion_engine
     juce::juce_audio_devices
@@ -148,3 +145,11 @@ target_link_libraries(HForgeTests PRIVATE hforge_engine)
 
 enable_testing()
 add_test(NAME engine COMMAND HForgeTests)
+# the exe looks for instruments, samples, loops, plugins and lib right next to itself,
+# so dev builds get folder links to the ones in the repo
+foreach(target HForge HForgeTests)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DOUT=$<TARGET_FILE_DIR:${target}> -DSRC=${CMAKE_SOURCE_DIR}
+            -P ${CMAKE_SOURCE_DIR}/tools/linkData.cmake
+        VERBATIM)
+endforeach()
