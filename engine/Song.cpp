@@ -827,30 +827,30 @@ void Song::exportStems (const juce::File& folder)
 
 void Song::render (const juce::File& file, juce::AudioFormat& format, const ExportOptions& options, int quality)
 {
+    auto& transport = current->getTransport();
+
+    if (options.loopOnly && ! transport.looping)
+        fail ("Turn the loop on and set where it starts and ends first");
+
     renderTo (file, [&] (te::Renderer::Parameters& params)
     {
         params.audioFormat = &format;
         params.quality = quality;
+        params.bitDepth = options.bitDepth;
+        params.sampleRateForAudio = options.sampleRate;
+
+        if (options.loopOnly)
+            params.time = transport.getLoopRange();
     });
 }
 
 // the whole song unless `adjust` picks fewer tracks or a different format
 void Song::renderTo (const juce::File& file, const std::function<void (te::Renderer::Parameters&)>& adjust)
 {
-    auto& transport = current->getTransport();
-
-    if (options.loopOnly && ! transport.looping)
-        fail ("Turn the loop on and set where it starts and ends first");
-
     auto& edit = *current;
 
     if (endBeat() == 0)
         fail ("Nothing to export yet");
-        params.bitDepth = options.bitDepth;
-        params.sampleRateForAudio = options.sampleRate;
-
-        if (options.loopOnly)
-            params.time = transport.getLoopRange();
 
     te::Renderer::Parameters params (edit);
     params.destFile = file;

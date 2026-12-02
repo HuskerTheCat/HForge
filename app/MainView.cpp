@@ -65,14 +65,6 @@ void MainView::recover()
     }
 }
 
-Browser::Options MainView::browserOptions()
-{
-    return Browser::Options()
-        .withBackend (Browser::Options::Backend::webview2)
-        .withKeepPageLoadedWhenBrowserIsHidden()   // otherwise minimizing blanks the page and restoring reloads it at the home screen
-        .withWinWebView2Options (Browser::Options::WinWebView2()
-            .withUserDataFolder (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                                     .getChildFile ("HForge/WebView")))
 // Offers the unsaved song from last time. Closing the box without picking keeps the copy for the next start.
 void MainView::askToRecover()
 {
@@ -90,6 +82,14 @@ void MainView::askToRecover()
     });
 }
 
+Browser::Options MainView::browserOptions()
+{
+    return Browser::Options()
+        .withBackend (Browser::Options::Backend::webview2)
+        .withKeepPageLoadedWhenBrowserIsHidden()   // otherwise minimizing blanks the page and restoring reloads it at the home screen
+        .withWinWebView2Options (Browser::Options::WinWebView2()
+            .withUserDataFolder (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                                     .getChildFile ("HForge/WebView")))
         .withNativeIntegrationEnabled()
         .withResourceProvider ([this] (const juce::String& path) { return resource (path); })
         .withNativeFunction ("command", [this] (const juce::Array<juce::var>& args, Browser::NativeFunctionCompletion done)
@@ -295,6 +295,13 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return;
     }
 
+    // row says where the sound goes: empty for the whole keyboard, or a drum name
+    if (command == "addSound")
+        return chooseFile ("Add a sound", "*.wav;*.mp3", false, [row = args["row"].toString()] (juce::File f)
+        {
+            hforge::addSample (f, row);
+        });
+
     if (command == "openLoops")
     {
         hforge::loopsFolder().createDirectory();
@@ -319,13 +326,6 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         hforge::pluginsFolder().startAsProcess();
         return;
     }
-
-    // row says where the sound goes: empty for the whole keyboard, or a drum name
-    if (command == "addSound")
-        return chooseFile ("Add a sound", "*.wav;*.mp3", false, [row = args["row"].toString()] (juce::File f)
-        {
-            hforge::addSample (f, row);
-        });
 
     if (command == "open")
         return ifSafeToDiscard ([this]

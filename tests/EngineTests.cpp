@@ -1235,6 +1235,24 @@ int main (int argc, char** argv)
     check (throws ([&] { findSample ("sample:Nope"); }), "unknown sample errors");
     check (throws ([&] { run (song, "addTrack", R"({"instrument":"sample:Nope"})"); }), "unknown sample instrument errors");
 
+    // adding your own sound: a loose one plays on the keyboard, a drum one lands in My Kit
+    {
+        const auto before = samples().size();
+        const auto mine = dir.getChildFile ("Mine.wav");
+        samplesFolder().getChildFile ("Bell.wav").copyFileTo (mine);
+
+        addSample (mine, {});
+        check (samples().size() == before + 1 && ! findSample ("sample:Mine.wav").kit, "added sound shows up");
+
+        addSample (mine, "kick");
+        check (findSample ("sample:My Kit").sounds.size() == 1 && findSample ("sample:My Kit").sounds[0].note == 36,
+               "added drum sound goes on its row");
+        check (throws ([&] { addSample (mine, "banjo"); }), "unknown drum row errors");
+
+        samplesFolder().getChildFile ("Mine.wav").deleteFile();
+        samplesFolder().getChildFile ("My Kit").deleteRecursively();
+    }
+
     // the sampler loads its files when the message loop runs, as it does in the app
     auto letItLoad = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (300); };
 
@@ -1283,27 +1301,26 @@ int main (int argc, char** argv)
 
     song.exportFlac (dir.getChildFile ("sample.flac"));
     check (loudest (audio (dir.getChildFile ("sample.flac"))) > 0.1f, "FLAC export has the same sound");
-    // adding your own sound: a loose one plays on the keyboard, a drum one lands in My Kit
-    {
-        const auto before = samples().size();
-        const auto mine = dir.getChildFile ("Mine.wav");
-        samplesFolder().getChildFile ("Bell.wav").copyFileTo (mine);
-
-        addSample (mine, {});
-        check (samples().size() == before + 1 && ! findSample ("sample:Mine.wav").kit, "added sound shows up");
-
-        addSample (mine, "kick");
-        check (findSample ("sample:My Kit").sounds.size() == 1 && findSample ("sample:My Kit").sounds[0].note == 36,
-               "added drum sound goes on its row");
-        check (throws ([&] { addSample (mine, "banjo"); }), "unknown drum row errors");
-
-        samplesFolder().getChildFile ("Mine.wav").deleteFile();
-        samplesFolder().getChildFile ("My Kit").deleteRecursively();
-    }
-
 
     song.exportMp3 (dir.getChildFile ("sample.mp3"));
     check (loudest (audio (dir.getChildFile ("sample.mp3"))) > 0.1f, "MP3 export has the same sound");
+
+    // just the loop, at another bit depth and sample rate
+    hforge::Song::ExportOptions loopOnly;
+    loopOnly.loopOnly = true;
+    check (throws ([&] { song.exportWav (dir.getChildFile ("noloop.wav"), loopOnly); }), "exporting the loop with the loop off errors");
+
+    run (song, "setSong", "{\"loopStart\":0,\"loopEnd\":1,\"loopOn\":true}");
+    loopOnly.bitDepth = 16;
+    loopOnly.sampleRate = 48000.0;
+    song.exportWav (dir.getChildFile ("loop.wav"), loopOnly);
+
+    juce::AudioFormatManager loopFormats;
+    loopFormats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> loopReader (loopFormats.createReaderFor (dir.getChildFile ("loop.wav")));
+    check (loopReader != nullptr && loopReader->sampleRate == 48000.0 && loopReader->bitsPerSample == 16, "the export keeps the chosen quality");
+    check (audio (dir.getChildFile ("loop.wav")).getNumSamples() / 48000.0
+             < audio (dir.getChildFile ("sample.wav")).getNumSamples() / 44100.0, "the loop export is shorter than the whole song");
 
     const auto sampled = q (tracks (song)[0]["id"]);
     run (song, "setTrack", "{\"track\":" + sampled + ",\"instrument\":\"" + organ + "\"}");
@@ -1371,23 +1388,6 @@ int main (int argc, char** argv)
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
     check (throws ([&] { run (song, "record", "{\"track\":" + q (tracks (song)[1]["id"]) + "}"); }),
            "can't record onto a track that plays notes");
-    // just the loop, at another bit depth and sample rate
-    hforge::Song::ExportOptions loopOnly;
-    loopOnly.loopOnly = true;
-    check (throws ([&] { song.exportWav (dir.getChildFile ("noloop.wav"), loopOnly); }), "exporting the loop with the loop off errors");
-
-    run (song, "setSong", "{\"loopStart\":0,\"loopEnd\":1,\"loopOn\":true}");
-    loopOnly.bitDepth = 16;
-    loopOnly.sampleRate = 48000.0;
-    song.exportWav (dir.getChildFile ("loop.wav"), loopOnly);
-
-    juce::AudioFormatManager loopFormats;
-    loopFormats.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> loopReader (loopFormats.createReaderFor (dir.getChildFile ("loop.wav")));
-    check (loopReader != nullptr && loopReader->sampleRate == 48000.0 && loopReader->bitsPerSample == 16, "the export keeps the chosen quality");
-    check (audio (dir.getChildFile ("loop.wav")).getNumSamples() / 48000.0
-             < audio (dir.getChildFile ("sample.wav")).getNumSamples() / 44100.0, "the loop export is shorter than the whole song");
-
     run (song, "stopRecording");
     check (song.recordingTrack().isEmpty(), "nothing is recording unless asked");
 

@@ -161,6 +161,7 @@ target_link_libraries(HForgeTests PRIVATE hforge_engine)
 
 enable_testing()
 add_test(NAME engine COMMAND HForgeTests)
+
 # the exe looks for instruments, samples, loops, plugins and lib right next to itself,
 # so dev builds get folder links to the ones in the repo
 foreach(target HForge HForgeTests)

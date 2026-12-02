@@ -65,7 +65,7 @@ export function instrumentPicker() {
 
   const categories = el('div', { id: 'instrument-categories', className: 'categories' }, ...[...groups.keys()].map(name =>
     el('button', { onclick: () => { view.family = name; view.search = ''; redraw(); }, className: name === open ? 'on' : '' },
-      name === 'Favorites' ? el('span', { className: 'icon', textContent: 'Γÿà' }) : instrumentIcon(name), name)));
+      name === 'Favorites' ? el('span', { className: 'icon', textContent: '★' }) : instrumentIcon(name), name)));
 
   const list = el('div', { id: 'instrument-list' }, ...[...groups].map(([name, items]) =>
     el('div', { className: 'family' }, el('h4', { textContent: name }),
@@ -121,8 +121,8 @@ export function instrumentPicker() {
   picker.append(
     ...(sound ? [el('div', { className: 'row' }, ...waves, ...knobs)] : []),
     el('div', { className: 'row' },
-      el('small', { textContent: `Play with your keyboard: A to ; (Z and X change octave, now ${octaveLabel()})` }),
       search,
+      el('small', { textContent: `Play with your keyboard: A to ; (Z and X change octave, now ${octaveLabel()})` }),
       ...(track.plugin
         ? [button('Open plugin window', () => send('openPlugin', { plugin: track.plugin }), { className: 'accent' })]
         : []),
@@ -130,7 +130,7 @@ export function instrumentPicker() {
         { className: 'quiet', title: 'Drop .sf2 files in there, then restart HForge' }),
       el('label', { className: 'shape' }, 'Plays on',
         soundRow,
-        button('Add soundΓÇª', () => send('addSound', { row: soundRow.value }),
+        button('Add sound…', () => send('addSound', { row: soundRow.value }),
           { className: 'quiet', title: 'Pick a .wav or .mp3 to play from the keyboard or a drum pad' })),
       button('Open samples folder', () => send('openSamples'),
         { className: 'quiet', title: 'Drop .wav or .mp3 files in there, or a folder of drum sounds named kick, snare...' }),
