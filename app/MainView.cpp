@@ -1,5 +1,6 @@
 #include "MainView.h"
 #include "Loudness.h"
+#include "Version.h"
 #include "Commands.h"
 #include "Instruments.h"
 #include "Loops.h"
@@ -49,6 +50,37 @@ MainView::MainView() : browser (browserOptions())
 
     if (recoveryFile().existsAsFile())
         askToRecover();
+
+    checkForUpdate();
+}
+
+// asks GitHub if a newer release is out, and offers to open its page. Quiet when offline or up to date.
+void MainView::checkForUpdate()
+{
+    juce::Thread::launch ([safe = juce::Component::SafePointer<MainView> (this)]
+    {
+        const auto latest = juce::JSON::parse (juce::URL ("https://api.github.com/repos/HuskerTheCat/HForge/releases/latest")
+                                                   .readEntireTextStream());
+        const auto tag = latest["tag_name"].toString();
+        const juce::URL page (latest["html_url"].toString());
+
+        if (! hforge::isNewer (tag, JUCE_APPLICATION_VERSION_STRING))
+            return;
+
+        juce::MessageManager::callAsync ([safe, tag, page]
+        {
+            if (safe == nullptr)
+                return;
+
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                              .withTitle ("A newer HForge is out")
+                                              .withMessage (tag + " is on GitHub. You have " JUCE_APPLICATION_VERSION_STRING ".")
+                                              .withButton ("Open the download page", 1)
+                                              .withButton ("Not now", 2)
+                                              .withAssociatedComponent (safe.getComponent()),
+                                          [page] (int result) { if (result == 1) page.launchInDefaultBrowser(); });
+        });
+    });
 }
 
 // Brings back the unsaved song from last time. A copy that won't load is thrown away,

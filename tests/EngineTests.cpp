@@ -3,6 +3,7 @@
 #include "HumNotes.h"
 #include "Instruments.h"
 #include "Loudness.h"
+#include "Version.h"
 #include "Loops.h"
 #include "PitchDetector.h"
 #include "Plugins.h"
@@ -858,6 +859,8 @@ int main (int argc, char** argv)
         run (song, "undo");
         check ((int) clips (song, 0)[0]["notes"][0]["chance"] == 100 && difference (full, render ("again.wav")) < 0.002f, "undo gives it back");
     }
+
+    check (hforge::isNewer ("v0.10.0", "0.9.1") && ! hforge::isNewer ("v0.1.0", "0.1.0") && ! hforge::isNewer ("", "0.1.0"), "newer versions are spotted");
 
     // our own effects
     {

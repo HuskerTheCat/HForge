@@ -40,6 +40,11 @@ Other free sounds that work well in there (not in the repo, download them yourse
   points, drag to move, right-click deletes. The switch turns a line off without losing it
 - VST3: install them like normal or drop them in `plugins\`, then Settings > Scan for plugins.
   They show up with the instruments and effects. Save first, a bad plugin can take the app down
+- Want to make your own VST3? The `vst-template` folder is a starter one
+- New effects: arpeggiator, limiter, pitch shifter, vocal tune, vocoder, hall reverb. Audio tracks
+  also get a one-click vocal chain
+- Alt+click a drum hit (or "Plays" in the piano roll) makes a note play only some of the time
+- On start HForge asks GitHub if there's a newer release, and offers to open its page
 - Chords tab: Q W E R A S D F to hear them, + drops one at the play line
 - Ctrl+wheel zooms. Space play/stop, S split, Ctrl+D duplicate, Del delete
 
