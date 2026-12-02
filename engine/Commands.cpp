@@ -1,4 +1,5 @@
 #include "Commands.h"
+#include "Fx.h"
 #include "Automation.h"
 #include "Effects.h"
 #include "HumNotes.h"
@@ -614,6 +615,27 @@ namespace
             fail ("Notes and audio can't share a track");
     }
 
+    void setChance (te::MidiClip& clip, te::MidiNote& note, int chance, juce::UndoManager* um)
+    {
+        if (chance >= 100)
+            return note.state.removeProperty (chanceId, um);
+
+        note.state.setProperty (chanceId, chance, um);
+
+        if (auto track = dynamic_cast<te::AudioTrack*> (clip.getTrack()))
+            useChance (*track);
+    }
+
+    // a clip that lands on a track brings its notes' chances with it
+    void keepChances (te::Clip& clip)
+    {
+        if (auto midi = dynamic_cast<te::MidiClip*> (&clip))
+            if (auto track = dynamic_cast<te::AudioTrack*> (clip.getTrack()))
+                for (auto note : midi->getSequence().getNotes())
+                    if (note->state.hasProperty (chanceId))
+                        return useChance (*track);
+    }
+
     te::Clip& moveOnly (Song& song, const juce::var& a)
     {
         auto& clip = findClip (song, a);
@@ -626,6 +648,7 @@ namespace
             fail ("Couldn't move the clip there");
 
         clip.setStart (timeAt (song.edit(), start), false, true);
+        keepChances (clip);
         return clip;
     }
 
@@ -635,7 +658,7 @@ namespace
     }
 
     // ---- stretching clips ----
-    struct NoteCopy { int pitch, velocity; double start, length; };
+    struct NoteCopy { int pitch, velocity; double start, length; int chance; };
 
     std::vector<NoteCopy> notesOf (te::MidiClip& clip)
     {
@@ -643,15 +666,16 @@ namespace
 
         for (auto note : clip.getSequence().getNotes())
             all.push_back ({ note->getNoteNumber(), note->getVelocity(),
-                             note->getStartBeat().inBeats(), note->getLengthBeats().inBeats() });
+                             note->getStartBeat().inBeats(), note->getLengthBeats().inBeats(),
+                             note->state.getProperty (chanceId, 100) });
 
         return all;
     }
 
     void addCopy (te::MidiClip& clip, const NoteCopy& n, double start, double length, juce::UndoManager* um)
     {
-        clip.getSequence().addNote (n.pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (length),
-                                    n.velocity, 0, um);
+        setChance (clip, *clip.getSequence().addNote (n.pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (length),
+                                                      n.velocity, 0, um), n.chance, um);
     }
 
     // Stretching a note clip on the right repeats its notes into the new part (unless told not to).
@@ -710,6 +734,7 @@ namespace
             fail ("Couldn't copy the clip");
 
         copy->setStart (start, false, true);
+        keepChances (*copy);
         return *copy;
     }
 
@@ -1063,6 +1088,7 @@ namespace
         int pitch, velocity;
         te::BeatPosition start;
         te::BeatDuration length;
+        int chance;     // percent
     };
 
     NoteArgs readNote (const juce::var& a)
@@ -1071,7 +1097,8 @@ namespace
                  juce::jlimit (1, 127, (int) num (a, "velocity")),
                  te::BeatPosition::fromBeats (atLeast (a, "start", 0)),
                  // imported MIDI can have notes a tick long, they still have to be editable
-                 te::BeatDuration::fromBeats (std::max (shortest, num (a, "length"))) };
+                 te::BeatDuration::fromBeats (std::max (shortest, num (a, "length"))),
+                 juce::jlimit (0, 100, (int) a.getProperty ("chance", 100)) };
     }
 
     te::MidiNote* noteAt (te::MidiClip& clip, int index)
@@ -1107,8 +1134,8 @@ namespace
             notes.push_back (readNote (item));
 
         for (auto& n : notes)
-            clip.getSequence().addNote (n.pitch, n.start + te::BeatDuration::fromBeats (shift),
-                                        n.length, n.velocity, 0, um);
+            setChance (clip, *clip.getSequence().addNote (n.pitch, n.start + te::BeatDuration::fromBeats (shift),
+                                                          n.length, n.velocity, 0, um), n.chance, um);
     }
 
     void addNotes (Song& song, const juce::var& a)
@@ -1199,6 +1226,7 @@ namespace
             note->setNoteNumber (n.pitch, um);
             note->setStartAndLength (n.start, n.length, um);
             note->setVelocity (n.velocity, um);
+            setChance (clip, *note, n.chance, um);
         }
     }
 

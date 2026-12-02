@@ -459,6 +459,124 @@ namespace
         }
     };
 
+    class ChancePlugin : public te::Plugin, private juce::AsyncUpdater
+    {
+    public:
+        static const char* xmlTypeName;
+
+        explicit ChancePlugin (te::PluginCreationInfo info) : te::Plugin (info) {}
+
+        ~ChancePlugin() override
+        {
+            watched.removeListener (&watcher);
+            cancelPendingUpdate();
+            notifyListenersOfDeletion();
+        }
+
+        juce::String getName() const override            { return "Note chance"; }
+        juce::String getPluginType() override            { return xmlTypeName; }
+        juce::String getSelectableDescription() override { return getName(); }
+        bool takesMidiInput() override                   { return true; }
+        BusLayout getBusses() const override             { return BusLayout::singleStereoInOut(); }
+        int getNumOutputChannelsGivenInputs (int in) override { return in; }
+
+        void initialise (const te::PluginInitialisationInfo&) override
+        {
+            if (auto track = getOwnerTrack(); track != nullptr && watched != track->state)
+            {
+                watched.removeListener (&watcher);
+                watched = track->state;
+                watched.addListener (&watcher);
+            }
+
+            collect();
+        }
+
+        void deinitialise() override {}
+
+        void applyToBuffer (const te::PluginRenderContext& fc) override
+        {
+            auto* midi = fc.bufferForMidiMessages;
+
+            if (midi == nullptr || ! fc.isPlaying)
+                return;
+
+            const juce::SpinLock::ScopedLockType sl (lock);
+
+            midi->removeIf ([&] (const te::MidiMessageWithSource& m)
+            {
+                if (! m.isNoteOn())
+                    return false;
+
+                const auto time = fc.editTime.getStart() + te::TimeDuration::fromSeconds (m.getTimeStamp() + fc.midiBufferOffset);
+                const double beat = edit.tempoSequence.toBeats (time).inBeats();
+
+                for (auto& n : unsure)
+                    if (n.pitch == m.getNoteNumber() && std::abs (n.beat - beat) < 0.03)
+                        return random.nextInt (100) >= n.chance;
+
+                return false;
+            });
+        }
+
+    private:
+        struct Unsure { int pitch; double beat; int chance; };     // a note that doesn't always play, at its beat in the song
+
+        // looks up every such note on the track, once for each time a looping clip comes round to it
+        void collect()
+        {
+            std::vector<Unsure> found;
+
+            if (auto track = dynamic_cast<te::AudioTrack*> (getOwnerTrack()))
+                for (auto clip : track->getClips())
+                    if (auto midiClip = dynamic_cast<te::MidiClip*> (clip))
+                        for (auto note : midiClip->getSequence().getNotes())
+                        {
+                            const int chance = note->state.getProperty (chanceId, 100);
+
+                            if (chance >= 100)
+                                continue;
+
+                            const double start = midiClip->getStartBeat().inBeats();
+                            const double end = start + midiClip->getLengthInBeats().inBeats();
+                            const double loop = midiClip->isLooping() ? midiClip->getLoopLengthBeats().inBeats() : 0.0;
+
+                            for (double at = start - midiClip->getOffsetInBeats().inBeats() + note->getStartBeat().inBeats(); at < end; at += loop)
+                            {
+                                if (at > start - 0.03)
+                                    found.push_back ({ note->getNoteNumber(), at, chance });
+
+                                if (loop <= 0)
+                                    break;
+                            }
+                        }
+
+            const juce::SpinLock::ScopedLockType sl (lock);
+            unsure.swap (found);
+        }
+
+        // hears of any change to the track's notes and clips
+        struct Watcher : juce::ValueTree::Listener
+        {
+            explicit Watcher (juce::AsyncUpdater& u) : later (u) {}
+            void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override  { later.triggerAsyncUpdate(); }
+            void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override              { later.triggerAsyncUpdate(); }
+            void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override       { later.triggerAsyncUpdate(); }
+            juce::AsyncUpdater& later;
+        };
+
+        void handleAsyncUpdate() override       { collect(); }
+
+        Watcher watcher { *this };
+
+        juce::ValueTree watched;
+        juce::SpinLock lock;            // guards unsure
+        std::vector<Unsure> unsure;
+        juce::Random random;
+    };
+
+    const char* ChancePlugin::xmlTypeName = "hforgeChance";
+
     template <typename Dsp>
     class FxPlugin : public te::Plugin
     {
@@ -562,5 +680,25 @@ void registerOwnEffects (te::PluginManager& manager)
     manager.createBuiltInType<FxPlugin<VocalTune>>();
     manager.createBuiltInType<FxPlugin<Hall>>();
     manager.createBuiltInType<FxPlugin<Vocoder>>();
+    manager.createBuiltInType<ChancePlugin>();
+}
+
+bool isChance (te::Plugin& p)
+{
+    return p.getPluginType() == ChancePlugin::xmlTypeName;
+}
+
+void useChance (te::AudioTrack& track)
+{
+    for (auto plugin : track.pluginList)
+        if (isChance (*plugin))
+            return;
+
+    auto plugin = track.edit.getPluginCache().createNewPlugin (ChancePlugin::xmlTypeName, {});
+
+    if (plugin == nullptr)
+        throw std::runtime_error ("Couldn't set up note chance");
+
+    track.pluginList.insertPlugin (plugin, 0, nullptr);    // ahead of the arpeggiator and the instrument
 }
 }

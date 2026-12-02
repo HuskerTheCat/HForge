@@ -408,7 +408,7 @@ static te::Plugin& addTo (te::Edit& edit, Chain chain, const juce::String& type,
         if (instrument < 0)
             throw std::runtime_error ("The arpeggiator goes on a track with an instrument");
 
-        spot = 0;
+        spot = chain.list.size() > 0 && isChance (*chain.list[0]) ? 1 : 0;
     }
     else
     {

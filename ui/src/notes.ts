@@ -33,6 +33,7 @@ function fit(clip: Clip, n: Note): Note {
     start: Math.max(0, Math.min(contentLength(clip) - 1 / 16, n.start)),
     length: Math.max(1 / 16, n.length),
     velocity: n.velocity,
+    chance: n.chance ?? 100,
   };
 }
 

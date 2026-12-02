@@ -17,6 +17,12 @@ namespace hforge
 
     void registerOwnEffects (te::PluginManager&);
 
+    // A note can be given a chance of playing, kept on the note in percent. A hidden plugin at the very
+    // front of the track rolls the dice as the song plays.
+    inline const juce::Identifier chanceId { "chance" };
+    void useChance (te::AudioTrack&);       // puts that plugin on the track, if it isn't there yet
+    bool isChance (te::Plugin&);
+
     // The arpeggiator works on notes, so it has to sit in front of the instrument instead of after it.
     inline bool isNoteEffect (te::Plugin& p)     { return p.getPluginType() == fx::arp; }
 }

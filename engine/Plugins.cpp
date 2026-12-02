@@ -193,7 +193,7 @@ void addInstrument (te::AudioTrack& track, const juce::String& id)
 
     // behind the arpeggiator, so it still feeds the new sound
     int first = 0;
-    while (first < track.pluginList.size() && isNoteEffect (*track.pluginList[first]))
+    while (first < track.pluginList.size() && (isNoteEffect (*track.pluginList[first]) || isChance (*track.pluginList[first])))
         ++first;
 
     if (isPluginId (id))

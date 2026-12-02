@@ -1,4 +1,5 @@
 #include "SongState.h"
+#include "Fx.h"
 #include "AudioPeaks.h"
 #include "Automation.h"
 #include "Effects.h"
@@ -34,7 +35,8 @@ namespace
             notes.add (object ({ { "pitch", note->getNoteNumber() },
                                  { "start", note->getStartBeat().inBeats() },
                                  { "length", note->getLengthBeats().inBeats() },
-                                 { "velocity", note->getVelocity() } }));
+                                 { "velocity", note->getVelocity() },
+                                 { "chance", note->state.getProperty (chanceId, 100) } }));
 
         return object ({ { "id", clip.itemID.toString() },
                          { "name", clip.getName() },

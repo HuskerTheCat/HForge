@@ -27,6 +27,9 @@ export function rollTools(clip: Clip) {
   const velocity = slider(1, 127, 1, picked[0]?.velocity ?? 100, 'Velocity (how hard the note is hit)',
     v => changePicked(() => ({ velocity: v })));
   velocity.disabled = none;
+  const chance = choose([100, 75, 50, 25].map((p): [string, string] => [p === 100 ? 'always' : `${p}% of the time`, String(p)]),
+    String(picked[0]?.chance ?? 100), 'How often the picked notes play', v => changePicked(() => ({ chance: Number(v) })));
+  chance.disabled = none;
 
   const section = (name: string, ...rows: HTMLElement[]) => el('section', { className: 'group' }, title(name), ...rows);
   const tools: [typeof view.rollTool, string, string][] = [
@@ -51,6 +54,7 @@ export function rollTools(clip: Clip) {
 
     section(none ? 'All notes' : `${picked.length} selected`,
       row('Velocity', velocity),
+      row('Plays', chance),
       row('Pitch',
         button('▲', () => changePicked(n => ({ pitch: n.pitch + 1 })), { disabled: none, title: 'Up (↑)' }),
         button('▼', () => changePicked(n => ({ pitch: n.pitch - 1 })), { disabled: none, title: 'Down (↓)' }),

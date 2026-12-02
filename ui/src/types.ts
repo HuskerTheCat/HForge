@@ -1,5 +1,5 @@
 // Mirrors engine/SongState.cpp
-export interface Note { pitch: number; start: number; length: number; velocity: number }
+export interface Note { pitch: number; start: number; length: number; velocity: number; chance?: number }     // chance of playing, percent
 
 export interface Clip {
   id: string; name: string;

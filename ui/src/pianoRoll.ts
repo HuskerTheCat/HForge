@@ -83,8 +83,8 @@ function setVelocity(clip: Clip, note: Note, e: PointerEvent) {
 
 function noteBox(clip: Clip, note: Note) {
   const node = el('div', {
-    className: 'note' + (view.picked.has(noteKey(note)) ? ' selected' : ''),
-    title: `${noteName(note.pitch)}  velocity ${note.velocity}`,
+    className: 'note' + (view.picked.has(noteKey(note)) ? ' selected' : '') + ((note.chance ?? 100) < 100 ? ' maybe' : ''),
+    title: `${noteName(note.pitch)}  velocity ${note.velocity}` + ((note.chance ?? 100) < 100 ? `, plays ${note.chance}% of the time` : ''),
   }, el('div', { className: 'edge left' }), el('div', { className: 'edge right' }));
   place(node, note);
   node.style.opacity = String(0.45 + 0.55 * note.velocity / 127);

@@ -841,6 +841,24 @@ int main (int argc, char** argv)
         check (std::abs (heard.lufs + 23.0f) < 0.2f && std::abs (heard.peak + 23.0f) < 0.1f, "loudness reads a test tone right");
     }
 
+    // a note with no chance never plays, and gets its chance back with undo
+    {
+        const auto full = render ("sure.wav");
+        const auto clip = q (clips (song, 0)[0]["id"]);
+        auto count = clips (song, 0)[0]["notes"].size();
+        juce::StringArray changes;
+        for (int i = 0; i < count; ++i)
+        {
+            auto n = clips (song, 0)[0]["notes"][i];
+            changes.add ("{\"index\":" + juce::String (i) + ",\"pitch\":" + n["pitch"].toString() + ",\"start\":" + n["start"].toString()
+                           + ",\"length\":" + n["length"].toString() + ",\"velocity\":" + n["velocity"].toString() + ",\"chance\":0}");
+        }
+        run (song, "setNotes", "{\"clip\":" + clip + ",\"notes\":[" + changes.joinIntoString (",") + "]}");
+        check ((int) clips (song, 0)[0]["notes"][0]["chance"] == 0 && render ("never.wav").getMagnitude (0, 20000) < 0.001f, "a note with no chance stays quiet");
+        run (song, "undo");
+        check ((int) clips (song, 0)[0]["notes"][0]["chance"] == 100 && difference (full, render ("again.wav")) < 0.002f, "undo gives it back");
+    }
+
     // our own effects
     {
         // the arpeggiator stays in front of the instrument, whatever gets added or moved around it

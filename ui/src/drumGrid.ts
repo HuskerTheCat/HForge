@@ -38,6 +38,7 @@ function drumRow(clip: Clip, pitch: number, columns: number) {
       className: 'cell' + (Math.floor(beat + 0.001) % 2 ? ' shade' : '') + (onBar ? ' bar' : onBeat ? ' beat' : '')
         + (notes.length ? ' hit' : ''),
     });
+    if (notes.some(n => (n.chance ?? 100) < 100)) cell.classList.add('maybe');
     if (notes.length) cell.style.setProperty('--strength', String(0.35 + 0.65 * Math.max(...notes.map(n => n.velocity)) / 127));
     return cell;
   });
@@ -49,6 +50,14 @@ function drumRow(clip: Clip, pitch: number, columns: number) {
     const left = row.getBoundingClientRect().left;
     const at = (x: number) => Math.max(0, Math.min(columns - 1, Math.floor((x - left) / CELL)));
     const from = at(e.clientX);
+
+    // alt+click a hit to step its chance of playing: always, 75, 50, 25
+    if (e.altKey && e.button === 0 && hits[from].length) {
+      const now = hits[from][0].chance ?? 100;
+      pick(hits[from]);
+      changePicked(() => ({ chance: now <= 25 ? 100 : now - 25 }));
+      return;
+    }
 
     // shift+drag a hit up or down to change how hard it is
     if (e.shiftKey && e.button === 0 && hits[from].length) {
@@ -97,7 +106,7 @@ function toolbar(clip: Clip) {
     swingControl(view.drumStep, clip.notes),
     patternTools(clip),
     el('span', { className: 'hint', textContent:
-      'Click to add or remove a hit, drag along a row to fill it. Shift+drag a hit up or down to change its strength.' }));
+      'Click to add or remove a hit, drag along a row to fill it. Shift+drag a hit up or down to change its strength, Alt+click to make it play only some of the time.' }));
 }
 
 export function drumGrid(clip: Clip) {
