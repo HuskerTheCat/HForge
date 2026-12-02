@@ -1023,6 +1023,18 @@ int main (int argc, char** argv)
         const auto second = dir.getChildFile ("Audio Song/audio/tone2.wav");      // a recording is a file of its own
         dir.getChildFile ("Audio Song/audio/tone.wav").copyFileTo (second);
         te::insertWaveClip (audioTrack, "again", second,
+
+        // cut the clip in two and each half picks its own take
+        const double cutAt = (double) clips (song, 0)[0]["start"] + (double) clips (song, 0)[0]["length"] / 2;
+        run (song, "splitClip", "{\"clip\":" + audioClip + ",\"beat\":" + juce::String (cutAt) + "}");
+        check (clips (song, 0).size() == 2 && (int) clips (song, 0)[0]["audio"]["takes"] == 2
+                 && (int) clips (song, 0)[1]["audio"]["takes"] == 2, "both halves of a split clip keep the takes");
+        run (song, "setTake", "{\"clip\":" + q (clips (song, 0)[1]["id"]) + ",\"take\":1}");
+        check ((int) clips (song, 0)[0]["audio"]["take"] == 0 && (int) clips (song, 0)[1]["audio"]["take"] == 1,
+               "each half plays the take picked for it");
+
+        while (clips (song, 0).size() > 1)
+            run (song, "undo");
                             { .time = { at, te::TimeDuration::fromSeconds (1.0) } }, te::DeleteExistingClips::no);
         check (clips (song, 0).size() == 2, "a recorded take starts as a clip of its own");
         keepAsTakes (audioTrack, before);
