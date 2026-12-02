@@ -1309,6 +1309,23 @@ int main (int argc, char** argv)
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
     check (throws ([&] { run (song, "record", "{\"track\":" + q (tracks (song)[1]["id"]) + "}"); }),
            "can't record onto a track that plays notes");
+    // just the loop, at another bit depth and sample rate
+    hforge::Song::ExportOptions loopOnly;
+    loopOnly.loopOnly = true;
+    check (throws ([&] { song.exportWav (dir.getChildFile ("noloop.wav"), loopOnly); }), "exporting the loop with the loop off errors");
+
+    run (song, "setSong", "{\"loopStart\":0,\"loopEnd\":1,\"loopOn\":true}");
+    loopOnly.bitDepth = 16;
+    loopOnly.sampleRate = 48000.0;
+    song.exportWav (dir.getChildFile ("loop.wav"), loopOnly);
+
+    juce::AudioFormatManager loopFormats;
+    loopFormats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> loopReader (loopFormats.createReaderFor (dir.getChildFile ("loop.wav")));
+    check (loopReader != nullptr && loopReader->sampleRate == 48000.0 && loopReader->bitsPerSample == 16, "the export keeps the chosen quality");
+    check (audio (dir.getChildFile ("loop.wav")).getNumSamples() / 48000.0
+             < audio (dir.getChildFile ("sample.wav")).getNumSamples() / 44100.0, "the loop export is shorter than the whole song");
+
     run (song, "stopRecording");
     check (song.recordingTrack().isEmpty(), "nothing is recording unless asked");
 

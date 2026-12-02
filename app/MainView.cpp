@@ -337,17 +337,25 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return song.file() == juce::File() ? save ([this, args] { hforge::runCommand (song, "record", args); })
                                            : hforge::runCommand (song, "record", args);
 
-    if (command == "exportWav")
-        return chooseFile ("Export WAV", "*.wav", true,
-                           [this] (juce::File f) { song.exportWav (f.withFileExtension ("wav")); });
+    // bitDepth, sampleRate and loopOnly are optional, and only mean something to the audio formats
+    if (command == "exportWav" || command == "exportFlac" || command == "exportMp3")
+    {
+        hforge::Song::ExportOptions options;
+        options.bitDepth = (int) args.getProperty ("bitDepth", options.bitDepth);
+        options.sampleRate = (double) args.getProperty ("sampleRate", options.sampleRate);
+        options.loopOnly = (bool) args.getProperty ("loopOnly", options.loopOnly);
 
-    if (command == "exportFlac")
-        return chooseFile ("Export FLAC", "*.flac", true,
-                           [this] (juce::File f) { song.exportFlac (f.withFileExtension ("flac")); });
+        if (command == "exportWav")
+            return chooseFile ("Export WAV", "*.wav", true,
+                               [this, options] (juce::File f) { song.exportWav (f.withFileExtension ("wav"), options); });
 
-    if (command == "exportMp3")
+        if (command == "exportFlac")
+            return chooseFile ("Export FLAC", "*.flac", true,
+                               [this, options] (juce::File f) { song.exportFlac (f.withFileExtension ("flac"), options); });
+
         return chooseFile ("Export MP3", "*.mp3", true,
-                           [this] (juce::File f) { song.exportMp3 (f.withFileExtension ("mp3")); });
+                           [this, options] (juce::File f) { song.exportMp3 (f.withFileExtension ("mp3"), options); });
+    }
 
     if (command == "exportMidi")
         return chooseFile ("Export MIDI", "*.mid", true,

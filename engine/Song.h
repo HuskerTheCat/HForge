@@ -52,9 +52,13 @@ namespace hforge
         void saveTemplate (const juce::File&);
 
         void importMidi (const juce::File&);    // one new track per MIDI track
-        void exportWav (const juce::File&);
-        void exportFlac (const juce::File&);
-        void exportMp3 (const juce::File&);     // throws if lib/libmp3lame.dll is missing
+        // How a bounce is made: the bit depth and sample rate (MP3 ignores the bit depth), and whether to
+        // render only the loop region instead of the whole song. Throws if the loop is asked for but off.
+        struct ExportOptions { int bitDepth = 24; double sampleRate = 44100.0; bool loopOnly = false; };
+
+        void exportWav (const juce::File&, const ExportOptions& = {});
+        void exportFlac (const juce::File&, const ExportOptions& = {});
+        void exportMp3 (const juce::File&, const ExportOptions& = {});     // throws if lib/libmp3lame.dll is missing
         void exportMidi (const juce::File&);    // every track's notes in one .mid file
         void exportStems (const juce::File&);   // a folder with one WAV per track that has clips
 
@@ -101,7 +105,7 @@ namespace hforge
         void stopPreview();
         void replaceEdit (std::unique_ptr<te::Edit>, const juce::File&);
         void keepFreezesWithSong();
-        void render (const juce::File&, juce::AudioFormat&, int quality = 0);
+        void render (const juce::File&, juce::AudioFormat&, const ExportOptions&, int quality = 0);
         void renderTo (const juce::File&, const std::function<void (te::Renderer::Parameters&)>& adjust);
         void stopListening();
 

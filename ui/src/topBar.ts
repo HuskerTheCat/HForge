@@ -24,6 +24,21 @@ function songName(saved: boolean, label: string) {
   return el('div', { className: 'song-name' }, input);
 }
 
+// How WAV, FLAC and MP3 are exported. Clicking the item in the Export menu steps to the next choice.
+// MP3 is always the best variable rate, so the bit depth only counts for WAV and FLAC.
+const exportQualities = [
+  { label: '24-bit, 44.1 kHz', bitDepth: 24, sampleRate: 44100 },
+  { label: '24-bit, 48 kHz', bitDepth: 24, sampleRate: 48000 },
+  { label: '16-bit, 44.1 kHz  (CD)', bitDepth: 16, sampleRate: 44100 },
+  { label: '16-bit, 48 kHz', bitDepth: 16, sampleRate: 48000 },
+];
+const exportChoice = { quality: 0, loopOnly: false };
+
+function exportAudio(command: string) {
+  const { bitDepth, sampleRate } = exportQualities[exportChoice.quality];
+  send(command, { bitDepth, sampleRate, loopOnly: exportChoice.loopOnly });
+}
+
 export function topBar() {
   const { song } = view;
   return el('header', {},
@@ -66,9 +81,13 @@ export function topBar() {
     iconButton(icon('redo'), 'Redo (Ctrl+Y)', () => send('redo'), { disabled: !song.canRedo }),
     songName(song.saved, song.name + (song.unsaved ? ' •' : '')),
     menu(el('button', { className: 'accent export' }, icon('down'), 'Export'), [
-      ['WAV  (full quality)', () => send('exportWav')],
-      ['FLAC  (smaller, same quality)', () => send('exportFlac')],
-      ['MP3  (smallest, works everywhere)', () => send('exportMp3')],
+      [`Quality: ${exportQualities[exportChoice.quality].label}  (click to change)`,
+        () => { exportChoice.quality = (exportChoice.quality + 1) % exportQualities.length; redraw(); }],
+      [`Export: ${exportChoice.loopOnly ? 'just the loop' : 'the whole song'}  (click to change)`,
+        () => { exportChoice.loopOnly = !exportChoice.loopOnly; redraw(); }],
+      ['WAV  (full quality)', () => exportAudio('exportWav')],
+      ['FLAC  (smaller, same quality)', () => exportAudio('exportFlac')],
+      ['MP3  (smallest, works everywhere)', () => exportAudio('exportMp3')],
       ['MIDI  (just the notes)', () => send('exportMidi')],
       ['Stems  (a WAV for every track, in a folder)', () => send('exportStems')],
     ], 'menu more'),

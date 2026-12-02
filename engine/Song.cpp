@@ -656,26 +656,26 @@ void Song::importMidi (const juce::File& file)
     }
 }
 
-void Song::exportWav (const juce::File& file)
+void Song::exportWav (const juce::File& file, const ExportOptions& options)
 {
     juce::WavAudioFormat wav;
-    render (file, wav);
+    render (file, wav, options);
 }
 
-void Song::exportFlac (const juce::File& file)
+void Song::exportFlac (const juce::File& file, const ExportOptions& options)
 {
     juce::FlacAudioFormat flac;
-    render (file, flac);
+    render (file, flac, options);
 }
 
-void Song::exportMp3 (const juce::File& file)
+void Song::exportMp3 (const juce::File& file, const ExportOptions& options)
 {
     te::LibLameEncoderAudioFormat mp3 (appFolder ("lib").getChildFile ("libmp3lame.dll").getFullPathName());
 
     if (! mp3.isLibraryLoaded())
         fail ("MP3 export needs lib/libmp3lame.dll in the HForge folder");
 
-    render (file, mp3, 0);      // option 0 is the best variable bit rate (V0)
+    render (file, mp3, options, 0);      // option 0 is the best variable bit rate (V0)
 }
 
 // Written straight from the clips: a MIDI track for each track, drums on channel 10 the way other programs
@@ -815,7 +815,7 @@ void Song::exportStems (const juce::File& folder)
     }
 }
 
-void Song::render (const juce::File& file, juce::AudioFormat& format, int quality)
+void Song::render (const juce::File& file, juce::AudioFormat& format, const ExportOptions& options, int quality)
 {
     renderTo (file, [&] (te::Renderer::Parameters& params)
     {
@@ -827,10 +827,20 @@ void Song::render (const juce::File& file, juce::AudioFormat& format, int qualit
 // the whole song unless `adjust` picks fewer tracks or a different format
 void Song::renderTo (const juce::File& file, const std::function<void (te::Renderer::Parameters&)>& adjust)
 {
+    auto& transport = current->getTransport();
+
+    if (options.loopOnly && ! transport.looping)
+        fail ("Turn the loop on and set where it starts and ends first");
+
     auto& edit = *current;
 
     if (endBeat() == 0)
         fail ("Nothing to export yet");
+        params.bitDepth = options.bitDepth;
+        params.sampleRateForAudio = options.sampleRate;
+
+        if (options.loopOnly)
+            params.time = transport.getLoopRange();
 
     te::Renderer::Parameters params (edit);
     params.destFile = file;
