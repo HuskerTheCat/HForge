@@ -888,6 +888,7 @@ namespace
             audio->setAutoTempo (follow);
             audio->setLength (te::TimeDuration::fromSeconds (follow ? seconds * soundTempo / songTempo
                                                                     : seconds * songTempo / soundTempo), true);
+            makeRoom (*audio);      // a longer clip can't hide the next one
         }
     }
 
