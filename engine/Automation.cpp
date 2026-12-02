@@ -75,6 +75,17 @@ std::vector<Point> points (te::AutomatableParameter& p)
     return found;
 }
 
+void rideKnob (te::AutomatableParameter& p, float value)
+{
+    p.getCurve().state.setProperty (te::IDs::bypass, true, nullptr);
+    p.setParameter (p.valueRange.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, value)), juce::sendNotificationSync);
+}
+
+void endRide (te::AutomatableParameter& p)
+{
+    p.getCurve().state.setProperty (te::IDs::bypass, false, nullptr);
+}
+
 void setLineEnabled (te::AutomatableParameter& p, bool enabled)
 {
     p.getCurve().state.setProperty (te::IDs::bypass, ! enabled, &p.getEdit().getUndoManager());

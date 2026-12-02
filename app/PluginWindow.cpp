@@ -7,8 +7,9 @@ namespace
     class PluginWindow : public juce::DocumentWindow
     {
     public:
-        PluginWindow (te::PluginWindowState& s, const juce::String& title, juce::AudioProcessorEditor* editor)
-            : DocumentWindow (title, juce::Colour (0xff2a2a2c), closeButton), state (s)
+        PluginWindow (te::PluginWindowState& s, const juce::String& title, juce::AudioProcessorEditor* editor,
+                      std::function<void()> onClose)
+            : DocumentWindow (title, juce::Colour (0xff2a2a2c), closeButton), state (s), closed (std::move (onClose))
         {
             setUsingNativeTitleBar (true);
             setContentOwned (editor, true);
@@ -18,10 +19,16 @@ namespace
         }
 
         // this deletes the window
-        void closeButtonPressed() override      { state.closeWindowExplicitly(); }
+        void closeButtonPressed() override
+        {
+            const auto after = closed;
+            state.closeWindowExplicitly();
+            after();
+        }
 
     private:
         te::PluginWindowState& state;
+        std::function<void()> closed;
     };
 }
 
@@ -44,7 +51,8 @@ std::unique_ptr<juce::Component> AppUI::createPluginWindow (te::PluginWindowStat
     if (editor == nullptr)
         return {};
 
-    auto window = std::make_unique<PluginWindow> (state, external->getName(), editor);
+    auto window = std::make_unique<PluginWindow> (state, external->getName(), editor,
+                                                  [this, id = external->itemID.toString()] { pluginClosed (id); });
     window->addToDesktop();
     return window;
 }

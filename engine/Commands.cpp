@@ -492,20 +492,26 @@ namespace
     }
 
     // ---- plugin windows ----
-    void openPlugin (Song& song, const juce::var& a)
+    te::Plugin& pluginWithId (Song& song, const juce::var& a)
     {
         const auto id = need (a, "plugin").toString();
 
-        for (auto track : te::getAudioTracks (song.edit()))
-            for (auto plugin : track->pluginList)
-                if (plugin->itemID.toString() == id)
-                    return plugin->showWindowExplicitly();
-
-        for (auto plugin : song.edit().getMasterPluginList())
+        for (auto plugin : te::getAllPlugins (song.edit(), false))
             if (plugin->itemID.toString() == id)
-                return plugin->showWindowExplicitly();
+                return *plugin;
 
         fail ("That plugin is gone");
+        std::abort();
+    }
+
+    // A VST3 keeps its settings inside itself. They're copied into the song before its window opens and
+    // again when it closes, so everything changed in the window is one undo step.
+    void keepPlugin (Song& song, const juce::var& a)    { pluginWithId (song, a).flushPluginStateToValueTree(); }
+
+    void openPlugin (Song& song, const juce::var& a)
+    {
+        keepPlugin (song, a);
+        pluginWithId (song, a).showWindowExplicitly();
     }
 
     // ---- automation ----
@@ -541,6 +547,24 @@ namespace
     {
         auto knob = automationKnob (song, a);
         setLineEnabled (*knob.parameter, (bool) need (a, "enabled"));
+    }
+
+    // Recording a knob: rideAutomation turns it live while the song plays, then recordAutomation writes the
+    // line it made. "begin" on the first ride starts the undo step both belong to.
+    void rideAutomation (Song& song, const juce::var& a)
+    {
+        auto knob = automationKnob (song, a);
+
+        if ((bool) need (a, "begin"))
+            song.edit().getUndoManager().beginNewTransaction();
+
+        rideKnob (*knob.parameter, (float) num (a, "value"));
+    }
+
+    void recordAutomation (Song& song, const juce::var& a)
+    {
+        endRide (*automationKnob (song, a).parameter);
+        setAutomation (song, a);
     }
 
     // ---- clips ----
@@ -1450,9 +1474,36 @@ namespace
     }
 
     // ---- undo and transport ----
-    // restart so an effect moved back or forth is heard in its new spot
-    void undo (Song& song, const juce::var&)    { song.edit().getUndoManager().undo(); applyAllSettings (song.edit()); song.edit().restartPlayback(); }
-    void redo (Song& song, const juce::var&)    { song.edit().getUndoManager().redo(); applyAllSettings (song.edit()); song.edit().restartPlayback(); }
+    void stepHistory (te::Edit& edit, bool forward)
+    {
+        std::vector<std::pair<te::Plugin::Ptr, juce::String>> stored;     // each VST3's settings before the step
+
+        for (auto plugin : te::getAllPlugins (edit, false))
+            if (dynamic_cast<te::ExternalPlugin*> (plugin))
+                stored.push_back ({ plugin, plugin->state[te::IDs::state].toString() });
+
+        if (forward)
+            edit.getUndoManager().redo();
+        else
+            edit.getUndoManager().undo();
+
+        // a VST3 doesn't watch the song, so hand it back settings the step changed
+        for (auto& [plugin, before] : stored)
+            if (plugin->state[te::IDs::state].toString() != before)
+                plugin->restorePluginStateFromValueTree (plugin->state);
+
+        // a fader doesn't always follow its stored value back, after a recorded ride for one
+        for (auto plugin : te::getAllPlugins (edit, true))
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
+                for (auto p : plugin->getAutomatableParameters())
+                    p->updateFromAttachedValue();
+
+        applyAllSettings (edit);
+        edit.restartPlayback();     // so an effect moved back or forth is heard in its new spot
+    }
+
+    void undo (Song& song, const juce::var&)    { stepHistory (song.edit(), false); }
+    void redo (Song& song, const juce::var&)    { stepHistory (song.edit(), true); }
     void play (Song& song, const juce::var&)    { song.edit().getTransport().play (false); }
     void stop (Song& song, const juce::var&)    { song.edit().getTransport().stop (false, false); }
 
@@ -1498,8 +1549,9 @@ namespace
         { "record", { record } },                                                 { "stopRecording", { stopRecording } },
         { "addEffect", { addTrackEffect } }, { "addEffectPreset", { addEffectPreset } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
         { "moveEffect", { moveTrackEffect } },  { "freezeTrack", { freezeTrack } },
-        { "openPlugin", { openPlugin } },   { "setAutomation", { setAutomation } },
+        { "openPlugin", { openPlugin } },   { "keepPlugin", { keepPlugin } },   { "setAutomation", { setAutomation } },
         { "enableAutomation", { enableAutomation } },
+        { "rideAutomation", { rideAutomation, Kind::transport } },  { "recordAutomation", { recordAutomation, Kind::history } },
         { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },
         { "duplicateClip", { duplicateClip } }, { "pasteClip", { pasteClip } },   { "splitClip", { splitClip } },
         { "removeClip", { removeClip } },   { "moveClips", { moveClips } },       { "pasteClips", { pasteClips } },

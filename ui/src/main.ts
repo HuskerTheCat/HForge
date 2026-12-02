@@ -69,7 +69,7 @@ function draw() {
 listen('state', song => {
   // Another song: ids start over in every song, so what was picked, folded or resized means nothing now
   if (view.song && song.loaded !== view.song.loaded) {
-    view.clipId = view.trackId = '';
+    view.clipId = view.trackId = view.armed = '';
     for (const set of [view.clipIds, view.picked, view.collapsed, view.lanesOpen]) set.clear();
     view.trackHeights.clear();
     view.extraLanes.clear();

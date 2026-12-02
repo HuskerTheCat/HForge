@@ -42,6 +42,7 @@ export const view = {
   libraryOpen: true,          // the effects library on the right side of the screen
   lanesOpen: new Set<string>(),              // tracks showing automation
   extraLanes: new Map<string, string[]>(),   // lanes added but with no line drawn yet
+  armed: '',                  // the automation lane ready to record, "track/knob key"
   trackHeights: new Map<string, number>(),   // rows dragged taller or shorter, in pixels
   collapsed: new Set<string>(),              // folders folded shut
   playing: false,

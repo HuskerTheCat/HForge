@@ -6,6 +6,7 @@ import { icon } from './icons';
 import { instrumentPicker } from './instrumentPicker';
 import { loopsPanel } from './loopsPanel';
 import { mixer } from './mixer';
+import { screenPiano } from './pianoKeys';
 import { pianoRoll } from './pianoRoll';
 import { clipTrack, isDrums, redraw, selectedClip, selectedTrack, view, type Panel } from './view';
 
@@ -56,6 +57,7 @@ export function panel(shown: Exclude<Panel, ''>) {
         tab('roll', isDrums(clipTrack()) ? 'Drum Grid' : 'Piano Roll')]),
       ...(whole ? [] : [tab('effects', 'Effects')]),
       el('span', {})),
-    content[active]());
+    content[active](),
+    ...(active === 'instrument' && track && !isDrums(track) ? [screenPiano(track)] : []));
   return node;
 }

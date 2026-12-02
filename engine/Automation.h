@@ -23,6 +23,11 @@ namespace hforge
     void setPoints (te::AutomatableParameter&, std::vector<Point>);
     std::vector<Point> points (te::AutomatableParameter&);
 
+    // For recording: rideKnob sets the line aside and turns the knob, so it's heard under your hand.
+    // endRide lets the line play again. Neither the setting aside nor the end is an undo step.
+    void rideKnob (te::AutomatableParameter&, float value);
+    void endRide (te::AutomatableParameter&);
+
     // switched off keeps the line but ignores it
     void setLineEnabled (te::AutomatableParameter&, bool);
     bool isLineEnabled (te::AutomatableParameter&);

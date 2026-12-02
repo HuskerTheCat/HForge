@@ -26,6 +26,24 @@ function shown(track: Track): Knob[] {
   return found.length ? found : [track.knobs[0]];
 }
 
+// how high a line is at a beat, taking the stretch between two points as straight
+function valueAt(points: Point[], beat: number, empty: number) {
+  const next = points.findIndex(p => p.beat > beat);
+  const a = points[next < 0 ? points.length - 1 : next - 1], b = points[next];
+  if (!a) return b?.value ?? empty;
+  return b ? a.value + (b.value - a.value) * (beat - a.beat) / (b.beat - a.beat) : a.value;
+}
+
+// the line with a recorded stretch put into it, joined to what was there with a step at each end
+function spliced(points: Point[], take: Point[], knob: number): Point[] {
+  const from = take[0].beat, to = take[take.length - 1].beat;
+  return [
+    ...points.filter(p => p.beat < from), { beat: from, value: valueAt(points, from, knob) },
+    ...take,
+    { beat: to, value: valueAt(points, to, knob) }, ...points.filter(p => p.beat > to),
+  ];
+}
+
 function setPoints(track: Track, knob: Knob, points: Point[]) {
   send('setAutomation', { track: track.id, key: knob.key, points: points.map(({ beat, value, curve }) => ({ beat, value, curve })) });
 }
@@ -42,16 +60,22 @@ function header(track: Track, knob: Knob, line: Line | undefined) {
     redraw();
   };
 
+  const id = `${track.id}/${knob.key}`;
+  const arm = button('●', () => { view.armed = view.armed === id ? '' : id; redraw(); },
+    { className: 'arm' + (view.armed === id ? ' on' : ''),
+      title: 'Record this knob: while the song plays, hold the mouse in the lane and move up and down' });
+
   return el('div', { className: 'corner auto-header' },
-    el('div', { className: 'auto-box' }, toggle, el('span', { textContent: knob.name, title: knob.name }),
+    el('div', { className: 'auto-box' }, toggle, el('span', { textContent: knob.name, title: knob.name }), arm,
       iconButton(icon('close'), 'Remove line', remove)));
 }
 
 function lane(track: Track, knob: Knob, line: Line | undefined, width: number) {
   const px = view.pxPerBeat;
   const points = line?.points ?? [];
+  const armed = view.armed === `${track.id}/${knob.key}`;
   const node = el('div', {
-    className: 'auto-lane' + (line?.enabled === false ? ' off' : ''),
+    className: 'auto-lane' + (line?.enabled === false ? ' off' : '') + (armed ? ' armed' : ''),
     style: `width:${width}px`,
     title: 'Click to add a point, drag to move it, right-click to delete it',
   }, ...track.clips.map(c => el('div', { className: 'ghost', style: `left:${c.start * px}px;width:${c.length * px}px` })));
@@ -98,6 +122,7 @@ function lane(track: Track, knob: Knob, line: Line | undefined, width: number) {
 
   node.oncontextmenu = e => e.preventDefault();
   node.onpointerdown = e => {
+    if (armed && view.playing && e.button === 0) return record(e);
     const area = node.getBoundingClientRect();
     let index = dots.indexOf(e.target as HTMLElement);
 
@@ -131,6 +156,34 @@ function lane(track: Track, knob: Knob, line: Line | undefined, width: number) {
       trace(next);
     };
     drag(e, move, (dx, dy) => { if (added || dx || dy) setPoints(track, knob, next); });
+  };
+
+  // While the song plays the knob follows the mouse, so you hear it, and what you did becomes the line
+  // from where you pressed to where you let go. The rest of the line stays.
+  const record = (e: PointerEvent) => {
+    const top = node.getBoundingClientRect().top;
+    let value = 0;
+    const take: Point[] = [];
+    const aim = (mouse: number) => { value = clamp(1 - (mouse - top - PAD) / (HEIGHT - 2 * PAD), 0, 1); };
+    const hear = (begin: boolean) => send('rideAutomation', { track: track.id, key: knob.key, value, begin });
+    const sample = () => {
+      const beat = view.beat;
+      if (take.length && beat <= take[take.length - 1].beat) return;      // stopped, or the loop went round
+      // a knob held still only needs the two ends of the flat stretch
+      if (take.length > 1 && take[take.length - 1].value === value && take[take.length - 2].value === value) take.pop();
+      take.push({ beat, value });
+      trace(spliced(points, take, knob.value));
+    };
+
+    aim(e.clientY);
+    hear(true);
+    sample();
+    const timer = window.setInterval(sample, 50);
+    drag(e, (_, dy) => { aim(e.clientY + dy); hear(false); sample(); }, () => {
+      clearInterval(timer);
+      send('recordAutomation', { track: track.id, key: knob.key,
+        points: spliced(points, take, knob.value).map(({ beat, value, curve }) => ({ beat, value, curve })) });
+    });
   };
 
   // dragging a diamond moves the middle of the segment up or down, which sets how much it bends

@@ -959,6 +959,29 @@ int main (int argc, char** argv)
     check (throws ([&] { set (q (effects()[0]["id"]), "level", 1); }), "VST3 knobs are set in its own window");
     run (song, "openPlugin", "{\"plugin\":" + q (effects()[0]["id"]) + "}");
 
+    // what's changed in a plugin's window is one undo step once the window closes
+    {
+        auto& knobInWindow = [&] () -> juce::AudioProcessorParameter&
+        {
+            for (auto plugin : te::getAllPlugins (song.edit(), false))
+                if (plugin->itemID.toString() == effects()[0]["id"].toString())
+                    return *dynamic_cast<te::ExternalPlugin&> (*plugin).getAudioPluginInstance()->getParameters()[0];
+
+            throw std::runtime_error ("no test effect");
+        } ();
+
+        const float before = knobInWindow.getValue();
+        knobInWindow.setValueNotifyingHost (0.1f);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        run (song, "keepPlugin", "{\"plugin\":" + q (effects()[0]["id"]) + "}");
+        run (song, "undo");
+        check (std::abs (knobInWindow.getValue() - before) < 0.001f && difference (quieter, render ("winundo.wav")) < 0.01f,
+               "undo takes back a change made in a plugin window");
+        run (song, "redo");
+        check (std::abs (knobInWindow.getValue() - 0.1f) < 0.001f, "redo brings it back");
+        run (song, "undo");
+    }
+
     run (song, "setTrack", "{\"track\":" + t + ",\"instrument\":\"" + organ + "\"}");
     check (tracks (song)[0]["instrument"] == organ && tracks (song)[0]["name"] == "Pipe Organ" && effects().size() == 1,
            "swap VST3 instrument for a SoundFont");
@@ -1016,6 +1039,27 @@ int main (int argc, char** argv)
     check (lines().size() == 0 && difference (flat, render ("gone.wav")) < 0.01f, "removing the line restores the knob");
     run (song, "undo");
     check (lines().size() == 1 && difference (faded, render ("back.wav")) < 0.01f, "undo brings the line back");
+
+    // recording a knob: ride it, then write the line, and one undo takes the whole take back
+    {
+        const auto knob = "{\"track\":" + t + ",\"key\":" + volumeKey + ",";
+        run (song, "rideAutomation", knob + "\"value\":0.1,\"begin\":true}");
+        run (song, "rideAutomation", knob + "\"value\":0.2,\"begin\":false}");
+        run (song, "recordAutomation", knob + "\"points\":[{\"beat\":0,\"value\":0.2},{\"beat\":8,\"value\":0.2}]}");
+        check ((bool) lines()[0]["enabled"] && near (lines()[0]["points"][0]["value"], 0.2)
+                 && difference (faded, render ("ridden.wav")) > 0.01f, "a recorded knob becomes the line");
+        run (song, "undo");
+        check ((bool) lines()[0]["enabled"] && near (lines()[0]["points"][0]["value"], 0.8)
+                 && difference (faded, render ("unridden.wav")) < 0.01f, "one undo takes the recording back");
+
+        draw (volumeKey, "[]");
+        const double level = tracks (song)[0]["volume"];
+        run (song, "rideAutomation", knob + "\"value\":0.1,\"begin\":true}");
+        run (song, "recordAutomation", knob + "\"points\":[{\"beat\":0,\"value\":0.1}]}");
+        run (song, "undo");
+        check (lines().size() == 0 && near (tracks (song)[0]["volume"], level), "undoing a first recording puts the knob back");
+        run (song, "undo");     // the removed line
+    }
 
     run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"reverb\",\"index\":0}");
     juce::String wetKey;

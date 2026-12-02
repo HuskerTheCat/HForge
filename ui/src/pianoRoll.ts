@@ -68,9 +68,13 @@ function setVelocity(clip: Clip, note: Note, e: PointerEvent) {
   if (!view.picked.has(noteKey(note))) pick([note]);
   const picked = pickedNotes(clip);
   const change = (dy: number) => Math.round(-dy * 0.6);
-  const nodes = picked.map(n => document.querySelector<HTMLElement>(`.note[data-key="${noteKey(n)}"]`)!);
-  drag(e, (_, dy) => nodes.forEach((node, i) =>
-    { node.style.opacity = String(0.45 + 0.55 * clamp(picked[i].velocity + change(dy), 1, 127) / 127); }),
+  const find = (selector: string, n: Note) => document.querySelector<HTMLElement>(`${selector}[data-key="${noteKey(n)}"]`)!;
+  const nodes = picked.map(n => find('.note', n)), bars = picked.map(n => find('.vel-lane i', n));
+  drag(e, (_, dy) => picked.forEach((n, i) => {
+      const velocity = clamp(n.velocity + change(dy), 1, 127);
+      nodes[i].style.opacity = String(0.45 + 0.55 * velocity / 127);
+      bars[i].style.height = `${velocity / 127 * 100}%`;
+    }),
     (_, dy) => {
       if (!change(dy)) { redraw(); return; }
       changePicked(n => ({ velocity: clamp(n.velocity + change(dy), 1, 127) }));
@@ -224,6 +228,22 @@ function noteGrid(clip: Clip, width: number) {
   return grid;
 }
 
+// The strip under the notes: a bar for each one, as tall as it is hard. Drag a bar up or down.
+function velocityLane(clip: Clip, width: number) {
+  const bars = clip.notes.map(note => {
+    const bar = el('i', {
+      className: view.picked.has(noteKey(note)) ? 'selected' : '',
+      title: `${noteName(note.pitch)}  velocity ${note.velocity}`,
+      style: `left:${note.start * view.rollZoom}px;height:${note.velocity / 127 * 100}%`,
+    });
+    bar.dataset.key = noteKey(note);
+    bar.onpointerdown = e => { if (e.button === 0) setVelocity(clip, note, e); };
+    return bar;
+  });
+  return el('div', { className: 'vel-lane' }, el('div', { className: 'roll-corner', textContent: 'Vel' }),
+    el('div', { style: `width:${width}px` }, ...bars));
+}
+
 export function zoomRoll(factor: number) {
   view.rollZoom = clamp(view.rollZoom * factor, 12, 192);
   redraw();
@@ -233,7 +253,8 @@ export function pianoRoll(clip: Clip) {
   const width = contentLength(clip) * view.rollZoom;
   const scroll = el('div', { id: 'roll-scroll' },
     el('div', { className: 'roll-top' }, el('div', { className: 'roll-corner' }), rollRuler(clip, width, view.rollZoom)),
-    el('div', { className: 'roll-body' }, keyboard(), noteGrid(clip, width)));
+    el('div', { className: 'roll-body' }, keyboard(), noteGrid(clip, width)),
+    velocityLane(clip, width));
 
   scroll.onwheel = e => {
     if (!e.ctrlKey) return;

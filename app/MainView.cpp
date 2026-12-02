@@ -38,6 +38,14 @@ MainView::MainView() : browser (browserOptions())
     setSize (screen.getWidth() * 9 / 10, screen.getHeight() * 9 / 10);
     startTimerHz (30);
 
+    // closing a VST3's window keeps what was changed in it, as an undo step
+    dynamic_cast<AppUI&> (engine->getUIBehaviour()).pluginClosed = [this] (const juce::String& id)
+    {
+        auto args = new juce::DynamicObject();
+        args->setProperty ("plugin", id);
+        attempt ([&] { handle ("keepPlugin", args); });
+    };
+
     if (recoveryFile().existsAsFile())
         askToRecover();
 }
