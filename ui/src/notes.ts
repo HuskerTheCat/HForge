@@ -1,6 +1,7 @@
 // Which notes are selected, and the things you can do to them.
 // Notes are picked by pitch and start, so the selection survives the engine re-sorting them.
 import { preview, send } from './bridge';
+import { button, el } from './dom';
 import { beatInClip } from './playhead';
 import type { Clip, Note } from './types';
 import { redraw, clipTrack, pickedClips, selectedClip, view } from './view';
@@ -85,6 +86,24 @@ export function duplicatePicked() {
   const notes = pickedNotes(selectedClip()!);
   const span = Math.max(...notes.map(n => n.start + n.length)) - Math.min(...notes.map(n => n.start));
   addNotes(notes.map(n => ({ ...n, start: n.start + span })));
+}
+
+const SWINGS: [string, number][] = [['Light', 0.2], ['Medium', 0.33], ['Hard', 0.4]];   // under half a step, so a late note stays nearest its own step
+let swingAmount = 0.33;
+
+// Every second step gets pushed late, measured from the step itself so pressing it twice changes nothing more.
+function swing(step: number, notes: Note[]) {
+  pick(notes.filter(n => Math.round(n.start / step) % 2 === 1));
+  changePicked(n => ({ start: Math.round(n.start / step) * step + swingAmount * step }));
+}
+
+export function swingControl(step: number, notes: Note[]) {
+  const amount = el('select', { title: 'How late the off-beat notes land' },
+    ...SWINGS.map(([label, v]) => el('option', { textContent: label, value: String(v) })));
+  amount.value = String(swingAmount);
+  amount.onchange = () => { swingAmount = Number(amount.value); };
+  return el('span', { className: 'row' }, amount,
+    button('Swing', () => swing(step, notes), { title: 'Push every second grid step late' }));
 }
 
 // Runs a MIDI tool on the selection, or on the whole clip if nothing is picked.

@@ -1,7 +1,7 @@
 // The column of note tools beside the piano roll.
 import { button, el, slider } from './dom';
 import { keyPicker } from './keys';
-import { changePicked, deletePicked, duplicatePicked, minLength, pickedNotes, tool } from './notes';
+import { changePicked, deletePicked, duplicatePicked, minLength, pickedNotes, swingControl, tool } from './notes';
 import type { Clip } from './types';
 import { redraw, view } from './view';
 
@@ -65,7 +65,8 @@ export function rollTools(clip: Clip) {
       row(button('Quantize', () => tool('quantize', { grid: view.snapSize }), { title: 'Pull note starts onto the grid' }),
         button('Set length', () => changePicked(() => ({ length: minLength() })),
           { disabled: none, title: 'Make picked notes one grid step long' }),
-        button('Glue', () => tool('glue'), { title: 'Join notes of the same pitch' }))),
+        button('Glue', () => tool('glue'), { title: 'Join notes of the same pitch' })),
+      row(swingControl(view.snapSize, none ? clip.notes : picked))),
 
     section('Key',
       row(keyPicker(), button('Snap to key', () => tool('snapToKey', { root: view.keyRoot, minor: view.minor })))),
