@@ -473,6 +473,48 @@ void addPreset (te::Edit& edit, te::AudioTrack* track, const juce::var& effects)
                 setEffectValue (plugin, s.name.toString(), (float) s.value);
     }
 }
+void addVocalChain (te::AudioTrack& track, const juce::String& style, int key, bool minor)
+{
+    struct Style { const char* name; float amount, glide, lows, highs, ess, threshold, ratio, gain, tail, space, echo; };
+    static constexpr Style styles[] = {
+        //  name       tune         tone          de-ess  compressor            reverb        echo
+        { "natural", 0.55f, 120.0f, -2.0f, 2.0f, 0.4f, 0.12f, 0.35f, 3.0f, 1.4f, 0.14f, 0.0f },
+        { "pop",     0.85f, 40.0f,  -3.0f, 4.0f, 0.5f, 0.08f, 0.25f, 6.0f, 1.8f, 0.18f, 0.12f },
+        { "airy",    0.6f,  150.0f, -5.0f, 6.0f, 0.6f, 0.1f,  0.3f,  4.0f, 3.5f, 0.3f,  0.08f } };
+
+    const auto found = std::find_if (std::begin (styles), std::end (styles), [&] (auto& s) { return style == s.name; });
+
+    if (found == std::end (styles))
+        throw std::runtime_error (("No vocal style called " + style).toStdString());
+
+    juce::Array<juce::var> chain;
+    auto add = [&] (const juce::String& type, std::initializer_list<std::pair<const char*, float>> settings)
+    {
+        auto values = new juce::DynamicObject();
+        for (auto& [name, value] : settings)
+            values->setProperty (name, value);
+
+        auto item = new juce::DynamicObject();
+        item->setProperty ("type", type);
+        item->setProperty ("settings", values);
+        chain.add (item);
+    };
+
+    const auto& s = *found;
+    add (te::AirWindowsHighpass2::xmlTypeName, { { "knob_hipass", 0.15f } });
+    add (fx::tune, { { "key", (float) key }, { "scale", minor ? 2.0f : 1.0f }, { "amount", s.amount }, { "speed", s.glide } });
+    add (te::AirWindowsDeEss::xmlTypeName, { { "knob_intense", s.ess } });
+    add (te::CompressorPlugin::xmlTypeName, { { "threshold", s.threshold }, { "ratio", s.ratio }, { "attack", 10.0f },
+                                              { "release", 120.0f }, { "outputDb", s.gain } });
+    add (te::EqualiserPlugin::xmlTypeName, { { "loGain", s.lows }, { "hiGain", s.highs } });
+
+    if (s.echo > 0)
+        add (te::DelayPlugin::xmlTypeName, { { "length", 260.0f }, { "feedback", -14.0f }, { "mix", s.echo } });
+
+    add (fx::hall, { { "size", 0.5f }, { "tail", s.tail }, { "mix", s.space } });
+    addPreset (track.edit, &track, chain);
+}
+
 // index is where it ends up in the chain, 0 is first
 void moveEffect (te::Plugin& effect, int index)
 {

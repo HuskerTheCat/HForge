@@ -838,6 +838,30 @@ int main (int argc, char** argv)
         run (song, "undo");
         check (order() == was, "undo takes them off again");
 
+        // the one-click vocal chain, each style
+        const auto count = effects().size();
+        for (auto style : { "natural", "pop", "airy" })
+        {
+            run (song, "vocalChain", "{\"track\":" + t + ",\"style\":\"" + juce::String (style) + "\",\"key\":9,\"minor\":true}");
+            check (effects().size() >= count + 6 && render ("vocal.wav").getMagnitude (0, 20000) > 0.01f, "the vocal chain goes on and plays");
+            run (song, "undo");
+            check (effects().size() == count, "one undo takes the whole chain off");
+        }
+        check (throws ([&] { run (song, "vocalChain", "{\"track\":" + t + ",\"style\":\"nope\",\"key\":0,\"minor\":false}"); }), "unknown vocal style errors");
+
+        // vocal tune really moves a note: C isn't in F# major, so it lands on B or C#
+        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"hforgeTune\",\"index\":0}");
+        const auto tuner = q (effects()[0]["id"]);
+        set (tuner, "key", 6);
+        set (tuner, "amount", 1.0);
+        set (tuner, "speed", 5.0);
+        auto heardAt = [&] (const juce::AudioBuffer<float>& b) { return hforge::detectPitch (b.getReadPointer (0, 8000), 4096, 44100.0).value_or (0.0f); };
+        const float tuned = heardAt (render ("tuned.wav"));
+        run (song, "removeEffect", "{\"effect\":" + tuner + "}");
+        const float plain = heardAt (render ("plain.wav"));
+        std::cout << "      " << plain << " Hz tuned to " << tuned << " Hz" << std::endl;
+        check (plain > 0 && std::abs (std::abs (12.0f * std::log2 (tuned / plain)) - 1.0f) < 0.3f, "vocal tune pulls an off note into the key");
+
         run (song, "addEffect", R"({"track":"master","type":"hforgeLimiter","index":0})");
         const auto lim = q (songState (song)["masterEffects"][0]["id"]);
         set (lim, "push", 24.0);

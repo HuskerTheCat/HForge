@@ -457,6 +457,13 @@ namespace
         addPreset (song.edit(), track, need (a, "effects"));
     }
 
+    void vocalChain (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+        checkNotFrozen (track);
+        addVocalChain (track, need (a, "style").toString(), juce::jlimit (0, 11, (int) num (a, "key")), (bool) need (a, "minor"));
+    }
+
     void moveTrackEffect (Song& song, const juce::var& a)
     {
         moveEffect (findEffect (song, a), (int) num (a, "index"));
@@ -1552,7 +1559,7 @@ namespace
         { "previewLoop", { previewLoopCommand, Kind::transport } },  { "stopLoopPreview", { stopLoopPreviewCommand, Kind::transport } },
         { "record", { record } },                                                 { "stopRecording", { stopRecording } },
         { "addEffect", { addTrackEffect } }, { "addEffectPreset", { addEffectPreset } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
-        { "moveEffect", { moveTrackEffect } },  { "freezeTrack", { freezeTrack } },
+        { "moveEffect", { moveTrackEffect } },  { "vocalChain", { vocalChain } },  { "freezeTrack", { freezeTrack } },
         { "openPlugin", { openPlugin } },   { "keepPlugin", { keepPlugin } },   { "setAutomation", { setAutomation } },
         { "enableAutomation", { enableAutomation } },
         { "rideAutomation", { rideAutomation, Kind::transport } },  { "recordAutomation", { recordAutomation, Kind::history } },

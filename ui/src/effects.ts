@@ -5,6 +5,7 @@ import { button, el, iconButton, slider } from './dom';
 import { presetBar } from './effectPresets';
 import { isFavorite, star } from './favorites';
 import { effectIcon, icon } from './icons';
+import { keyPicker } from './keys';
 import { NAMES, noteName } from './theory';
 import type { Effect, EffectSetting } from './types';
 import { redraw, selectedTrack, view } from './view';
@@ -217,10 +218,25 @@ export function effectsLibrary() {
     search, chips, list);
 }
 
+const VOCAL_STYLES: [string, string, string][] = [
+  ['natural', 'Natural', 'Light tuning, clean and close'],
+  ['pop', 'Pop', 'Tighter tuning, punchy, with a little echo'],
+  ['airy', 'Airy', 'Soft and bright with a long tail'],
+];
+
+// one click for singing: gentle tuning to the key, cleanup, compression and reverb. One undo takes it all off.
+function vocalBar(track: string) {
+  return el('div', { className: 'presets-bar' },
+    el('strong', { textContent: 'Vocal chain' }), keyPicker(),
+    ...VOCAL_STYLES.map(([style, label, tip]) =>
+      button(label, () => send('vocalChain', { track, style, key: view.keyRoot, minor: view.minor }), { title: tip })));
+}
+
 function rack(owner: { id: string; effects: Effect[] }) {
   return el('div', { id: 'effects' },
     ...(view.libraryOpen ? [] : [button('Open effects library', () => { view.libraryOpen = true; redraw(); },
       { className: 'library-open' })]),
+    ...(owner.id === 'master' ? [] : [vocalBar(owner.id)]),
     presetBar(owner),
     chainRow(owner));
 }
