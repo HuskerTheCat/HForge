@@ -895,6 +895,23 @@ int main (int argc, char** argv)
         check (difference (hard, render ("masterline.wav")) > 0.01f, "the master line changes the sound");
         run (song, "setAutomation", masterLine + "\"points\":[]}");
         check (difference (hard, render ("mastergone.wav")) < 0.002f, "removed master line goes back to the knob");
+
+        // and so can the knobs of an effect on the whole song
+        run (song, "addEffect", R"({"track":"master","type":"reverb","index":0})");
+        const auto knobList = songState (song)["masterAutomation"]["knobs"];
+        juce::String wetKey;
+        for (int i = 0; i < knobList.size(); ++i)
+            if (knobList[i]["name"].toString().startsWith ("Reverb: Wet"))
+                wetKey = knobList[i]["key"].toString();
+        check (wetKey.isNotEmpty(), "a master effect's knobs can be drawn");
+        const auto wetLine = "{\"track\":\"master\",\"key\":\"" + wetKey + "\",";
+        run (song, "setAutomation", wetLine + "\"points\":[{\"beat\":0,\"value\":0}]}");
+        const auto closed = render ("wetshut.wav");
+        run (song, "setAutomation", wetLine + "\"points\":[{\"beat\":0,\"value\":1}]}");
+        check (difference (closed, render ("wetopen.wav")) > 0.01f, "the line drives the master effect");
+        run (song, "removeEffect", "{\"effect\":" + q (songState (song)["masterEffects"][0]["id"]) + "}");
+        check (songState (song)["masterAutomation"]["knobs"].size() == 1 && difference (hard, render ("wetgone.wav")) < 0.002f,
+               "removing the effect takes its line along");
     }
 
     // VST3 plugins

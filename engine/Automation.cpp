@@ -4,36 +4,42 @@
 
 namespace hforge
 {
+static void addKnob (std::vector<Knob>& found, te::AutomatableParameter& p, const juce::String& name)
+{
+    found.push_back ({ p.getPlugin()->itemID.toString() + "/" + p.paramID, name, &p });
+}
+
+static void addPluginKnobs (std::vector<Knob>& found, te::Plugin& plugin)
+{
+    for (auto p : plugin.getAutomatableParameters())
+        addKnob (found, *p, effectName (plugin) + ": " + knobName (*p));
+}
+
 std::vector<Knob> knobs (te::AudioTrack& track)
 {
     std::vector<Knob> found;
 
-    auto add = [&] (te::AutomatableParameter& p, const juce::String& name)
-    {
-        auto plugin = p.getPlugin();
-        found.push_back ({ plugin->itemID.toString() + "/" + p.paramID, name, &p });
-    };
-
     auto mixer = track.getVolumePlugin();
-    add (*mixer->volParam, "Volume");
-    add (*mixer->panParam, "Pan");
+    addKnob (found, *mixer->volParam, "Volume");
+    addKnob (found, *mixer->panParam, "Pan");
 
     for (auto plugin : track.pluginList)
-    {
-        if (! isEffect (*plugin) && instrumentOf (*plugin).isEmpty())
-            continue;
-
-        for (auto p : plugin->getAutomatableParameters())
-            add (*p, effectName (*plugin) + ": " + knobName (*p));
-    }
+        if (isEffect (*plugin) || instrumentOf (*plugin).isNotEmpty())
+            addPluginKnobs (found, *plugin);
 
     return found;
 }
 
 std::vector<Knob> masterKnobs (te::Edit& edit)
 {
-    auto& p = *edit.getMasterVolumePlugin()->volParam;
-    return { { p.getPlugin()->itemID.toString() + "/" + p.paramID, "Master volume", &p } };
+    std::vector<Knob> found;
+    addKnob (found, *edit.getMasterVolumePlugin()->volParam, "Master volume");
+
+    for (auto plugin : edit.getMasterPluginList())
+        if (isEffect (*plugin))
+            addPluginKnobs (found, *plugin);
+
+    return found;
 }
 
 Knob findKnob (te::AudioTrack& track, const juce::String& key)

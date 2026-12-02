@@ -17,7 +17,7 @@ namespace hforge
 
     std::vector<Knob> knobs (te::AudioTrack&);
     Knob findKnob (te::AudioTrack&, const juce::String& key);       // throws
-    std::vector<Knob> masterKnobs (te::Edit&);                      // the whole song's volume
+    std::vector<Knob> masterKnobs (te::Edit&);                      // the whole song's volume and effects
 
     // Replaces the whole line. No points means no automation.
     void setPoints (te::AutomatableParameter&, std::vector<Point>);
