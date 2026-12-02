@@ -283,9 +283,10 @@ void SynthPlugin::render (juce::AudioBuffer<float>& out, int start, int length)
 
 void SynthPlugin::applyToBuffer (const te::PluginRenderContext& fc)
 {
-    const juce::ScopedTryLock sl (lock);    // skip a block while a knob is being turned
+    // a knob only holds this for a moment, skipping the block instead would drop its notes too
+    const juce::ScopedLock sl (lock);
 
-    if (! sl.isLocked() || fc.destBuffer == nullptr)
+    if (fc.destBuffer == nullptr)
         return;
 
     midi.clear();

@@ -222,7 +222,20 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return sendSongs();
     }
 
-    if (command == "renameSong")     return song.rename (args["name"].toString());
+    if (command == "renameSong")
+    {
+        // the home screen files songs by their path, so the renamed one goes back in its folder
+        const auto before = song.file();
+        song.rename (args["name"].toString());
+
+        SongFolders folders (songsFolder());
+        if (const auto folder = folders.folderOf (before); folder.isNotEmpty())
+        {
+            folders.move (before, {});
+            folders.move (song.file(), folder);
+        }
+        return;
+    }
     if (command == "addSongFolder")
         return changeSongFolders ([&] (SongFolders& f) { f.add (args["name"].toString()); });
     if (command == "renameSongFolder")
@@ -527,7 +540,9 @@ void MainView::toggleNoteListener()
             return {};
 
         // the microphone hears late by the calibrated delay, on top of how old the sound already is
-        const auto delay = secondsAgo + engine->getDeviceManager().getDefaultWaveInDevice()->getRecordAdjustmentMs() / 1000.0;
+        // the input can be unplugged while listening
+        auto input = engine->getDeviceManager().getDefaultWaveInDevice();
+        const auto delay = secondsAgo + (input != nullptr ? input->getRecordAdjustmentMs() / 1000.0 : 0.0);
         return song.edit().tempoSequence.toBeats (transport.getPosition() - hforge::te::TimeDuration::fromSeconds (delay)).inBeats();
     };
     // the screen knows the track and key, so it sends the notes on to the song

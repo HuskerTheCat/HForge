@@ -6,8 +6,13 @@ void addMasterMeter (te::Edit& edit)
 {
     auto& list = edit.getMasterPluginList();
 
-    if (! list.getPluginsOfType<te::LevelMeterPlugin>().isEmpty())
+    // older songs put master effects after it, where it couldn't hear them
+    if (auto found = list.getPluginsOfType<te::LevelMeterPlugin>(); ! found.isEmpty())
+    {
+        auto parent = found.getFirst()->state.getParent();
+        parent.moveChild (parent.indexOf (found.getFirst()->state), -1, nullptr);
         return;
+    }
 
     auto meter = edit.getPluginCache().createNewPlugin (te::LevelMeterPlugin::xmlTypeName, {});
 
@@ -79,7 +84,8 @@ juce::var Levels::take (te::Edit& edit)
     auto masters = edit.getMasterPluginList().getPluginsOfType<te::LevelMeterPlugin>();
     jassert (! masters.isEmpty());      // addMasterMeter runs for every song
     live.insert (masters.getFirst());
-    const auto master = meterFor (*masters.getFirst()).take();
+    // the master volume comes after every master plugin, so it's added on to what the meter heard
+    const auto master = std::max (-100.0f, meterFor (*masters.getFirst()).take() + edit.getMasterVolumePlugin()->getVolumeDb());
 
     // tracks that were deleted
     std::erase_if (meters, [&] (auto& entry) { return live.count (entry.first) == 0; });

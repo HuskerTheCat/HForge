@@ -125,9 +125,15 @@ void Song::replaceEdit (std::unique_ptr<te::Edit> next, const juce::File& file)
     current->editFileRetriever = [this] { return songFile; };     // so audio paths stay relative to the song
     keepFreezesWithSong();
     addMasterMeter (*current);
+
+    for (auto track : te::getAudioTracks (*current))
+        if (isReturn (*track))
+            track->setSoloIsolate (true);     // songs from before buses were kept playing during a solo
+
     current->getUndoManager().clearUndoHistory();
     current->getTransport().ensureContextAllocated();
     unsaved = false;
+    ++loads;
 }
 
 // Frozen tracks are rendered into the song's own folder, so they come back when the song opens.
@@ -227,6 +233,11 @@ void Song::saveAs (const juce::File& chosen)
     const auto songName = chosen.getFileNameWithoutExtension();
     const auto parent = chosen.getParentDirectory();
     const auto folder = parent.getFileName() == songName ? parent : parent.getChildFile (songName);
+    const auto target = folder.getChildFile (songName + ".hforge");
+
+    // the file picker only warned about the name picked, not about a song of that name in its own folder
+    if (target != chosen && target != songFile && target.exists())
+        fail ("There's already a song called " + songName);
 
     if (auto result = folder.createDirectory(); result.failed())
         fail (result.getErrorMessage());
@@ -241,7 +252,7 @@ void Song::saveAs (const juce::File& chosen)
             fail (juce::String ("Couldn't copy the ") + sub + " into " + folder.getFullPathName());
     }
 
-    songFile = folder.getChildFile (songName + ".hforge");
+    songFile = target;
     keepFreezesWithSong();
     save();
 }
@@ -348,6 +359,7 @@ void Song::setSend (te::AudioTrack& track, int bus, float amount)
     // a track that plays the bus through its effect, all effect and none of the dry sound
     auto& bust = addAudioTrack();
     bust.setName (sendBusName (bus));
+    bust.setSoloIsolate (true);     // soloing a track that sends here would otherwise mute its reverb
 
     auto receiver = current->getPluginCache().createNewPlugin (te::AuxReturnPlugin::xmlTypeName, {});
 
@@ -412,7 +424,7 @@ te::WaveAudioClip& Song::importAudio (te::AudioTrack* track, const juce::File& s
     {
         clip->getLoopInfo().setBpm (fileBpm, clip->getAudioFile().getInfo());
         clip->setAutoTempo (true);
-        clip->setLength (te::TimeDuration::fromSeconds (length.inSeconds() * fileBpm / current->tempoSequence.getTempo (0)->getBpm()), true);
+        clip->setLength (clip->getMaximumLength(), true);      // all its beats, at the tempo where it lands
     }
 
     return *clip;
@@ -666,13 +678,79 @@ void Song::exportMp3 (const juce::File& file)
     render (file, mp3, 0);      // option 0 is the best variable bit rate (V0)
 }
 
+// Written straight from the clips: a MIDI track for each track, drums on channel 10 the way other programs
+// expect them, and the song's tempos. Rendering would merge every track onto channel 1, and lose the notes
+// of any plugin instrument that doesn't pass MIDI on.
 void Song::exportMidi (const juce::File& file)
 {
-    renderTo (file, [] (te::Renderer::Parameters& params)
+    auto& edit = *current;
+
+    if (endBeat() == 0)
+        fail ("Nothing to export yet");
+
+    constexpr double ticks = 960;
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote ((int) ticks);
+
+    juce::MidiMessageSequence conductor;
+
+    for (auto tempo : edit.tempoSequence.getTempos())
+        conductor.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / tempo->getBpm())),
+                            tempo->getStartBeat().inBeats() * ticks);
+
+    for (auto sig : edit.tempoSequence.getTimeSigs())
+        conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (sig->numerator, sig->denominator),
+                            sig->getStartBeat().inBeats() * ticks);
+
+    midi.addTrack (conductor);
+
+    for (auto track : te::getAudioTracks (edit))
     {
-        params.audioFormat = nullptr;
-        params.createMidiFile = true;
-    });
+        auto synth = instrumentPlugin (*track);
+
+        if (synth == nullptr || track->isMuted (true))
+            continue;
+
+        const auto id = instrumentOf (*synth);
+        const auto kit = std::find_if (instruments().begin(), instruments().end(), [&] (auto& i) { return i.id == id; });
+        const int channel = kit != instruments().end() && kit->bank == 128 ? 10 : 1;      // bank 128 is the drum kits
+
+        juce::MidiMessageSequence notes;
+        notes.addEvent (juce::MidiMessage::textMetaEvent (3, track->getName()), 0);
+
+        for (auto clip : track->getClips())
+        {
+            auto midiClip = dynamic_cast<te::MidiClip*> (clip);
+
+            if (midiClip == nullptr || midiClip->isMuted())
+                continue;
+
+            // only what the clip plays: repeats laid out, trimmed off parts left out
+            const auto from = midiClip->getStartBeat().inBeats(), to = midiClip->getEndBeat().inBeats();
+            const auto zero = midiClip->getContentStartBeat().inBeats();
+
+            for (auto note : midiClip->getSequenceLooped().getNotes())
+            {
+                const auto start = zero + note->getStartBeat().inBeats();
+                const auto end = std::min (to, start + note->getLengthBeats().inBeats());
+
+                if (note->isMute() || start < from || start >= to)
+                    continue;
+
+                notes.addEvent (juce::MidiMessage::noteOn (channel, note->getNoteNumber(), (juce::uint8) note->getVelocity()), start * ticks);
+                notes.addEvent (juce::MidiMessage::noteOff (channel, note->getNoteNumber()), end * ticks);
+            }
+        }
+
+        notes.updateMatchedPairs();
+        midi.addTrack (notes);
+    }
+
+    file.deleteFile();
+    juce::FileOutputStream out (file);
+
+    if (! out.openedOk() || ! midi.writeTo (out))
+        fail ("Couldn't write " + file.getFileName());
 }
 
 void Song::exportStems (const juce::File& folder)
@@ -684,19 +762,55 @@ void Song::exportStems (const juce::File& folder)
     juce::WavAudioFormat wav;
     int number = 0;
 
+    // a track soloed while mixing would leave every other stem silent, so solos are off while rendering
+    std::vector<te::Track::Ptr> soloed;
+
+    for (auto track : te::getAllTracks (*current))
+        if (track->isSolo (false))
+            soloed.push_back (track);
+
+    for (auto& track : soloed)
+        track->setSolo (false);
+
+    const juce::ScopeGuard soloAgain { [&] { for (auto& track : soloed) track->setSolo (true); } };
+
     for (auto track : te::getAudioTracks (*current))
     {
-        if (track->getClips().isEmpty())
+        // the tracks it needs to sound right, a bus's senders or a sidechain's key, played without being heard.
+        // So the Reverb bus gets a stem of its own and the stems add up to the mix
+        juce::Array<te::Track*> only { track };
+        juce::Array<te::EditItemID> feeding;
+        std::vector<te::Track::Ptr> muted;
+
+        for (auto id : te::findStemSourceTracks (*current, { track->itemID }))
+        {
+            auto source = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*current, id));
+
+            if (source == nullptr || (source->isMuted (true) && ! source->processAudioNodesWhileMuted()))
+                continue;      // muted ones don't feed a bus in the mix either, only a sidechain
+
+            only.add (source);
+            feeding.add (id);
+
+            if (! source->isMuted (false))
+                muted.push_back (source);
+        }
+
+        if (track->getClips().isEmpty() && feeding.isEmpty())
             continue;
 
+        for (auto& source : muted)
+            source->setMute (true);
+
+        const juce::ScopeGuard unmute { [&] { for (auto& source : muted) source->setMute (false); } };
         const auto name = juce::String (++number).paddedLeft ('0', 2) + " " + track->getName();
-        const juce::Array<te::Track*> only { track };
 
         renderTo (folder.getChildFile (juce::File::createLegalFileName (name) + ".wav"),
                   [&] (te::Renderer::Parameters& params)
                   {
                       params.audioFormat = &wav;
                       params.tracksToDo = te::toBitSet (only);
+                      params.tracksToProcessWhileMuted = feeding;
                   });
     }
 }
@@ -722,7 +836,14 @@ void Song::renderTo (const juce::File& file, const std::function<void (te::Rende
     params.destFile = file;
     params.bitDepth = 24;
     params.time = { te::TimePosition(), edit.tempoSequence.toTime (te::BeatPosition::fromBeats (endBeat())) };
-    params.endAllowance = te::TimeDuration::fromSeconds (3.0);
+
+    // at least the longest any instrument rings on after its last note, a long release knob included
+    juce::Array<te::EditItemID> everyTrack;
+
+    for (auto track : te::getAllTracks (edit))
+        everyTrack.add (track->itemID);
+
+    params.endAllowance = std::max (te::TimeDuration::fromSeconds (3.0), te::RenderOptions::findEndAllowance (edit, &everyTrack, nullptr));
     params.useMasterPlugins = true;
     params.canRenderInMono = false;
     params.tracksToDo = te::toBitSet (te::getAllTracks (edit));

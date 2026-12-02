@@ -29,6 +29,7 @@ namespace hforge
         juce::File file() const                 { return songFile; }
         juce::String name() const;
         bool hasUnsavedChanges() const          { return unsaved; }
+        int timesLoaded() const                 { return loads; }      // goes up with every song opened or started
         void markChanged()                      { unsaved = true; }
 
         // clips copied with Ctrl+C or Ctrl+X, so they can be pasted even after the originals are gone.
@@ -116,6 +117,7 @@ namespace hforge
         juce::Array<int> sounding;
         double previewStarted = 0;
         bool unsaved = false;
+        int loads = 0;
         juce::String recordedTrack;                     // the track being recorded onto
         std::set<juce::String> clipsBeforeTake;         // ids of the clips on it when recording started
     };

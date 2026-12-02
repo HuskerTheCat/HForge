@@ -33,7 +33,7 @@ namespace hforge
         bool takesMidiInput() override                  { return true; }
         bool isSynth() override                         { return true; }
         bool producesAudioWhenNoAudioInput() override   { return true; }
-        double getTailLength() const override           { return 3.0; }
+        double getTailLength() const override           { return 3.0 + releaseTime.get(); }   // the release knob rings on longer
 
         void initialise (const te::PluginInitialisationInfo&) override;
         void deinitialise() override;

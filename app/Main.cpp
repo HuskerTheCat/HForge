@@ -38,6 +38,9 @@ public:
 
     void systemRequestedQuit() override
     {
+        if (window == nullptr)      // the plugin scanning process has no window
+            return quit();
+
         window->view().ifSafeToDiscard ([] { quit(); });
     }
 

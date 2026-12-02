@@ -331,7 +331,8 @@ struct Chain
 };
 
 static Chain chainOf (te::AudioTrack& track) { return { track.pluginList, *track.getVolumePlugin() }; }
-static Chain masterChain (te::Edit& edit)    { return { edit.getMasterPluginList(), *edit.getMasterVolumePlugin() }; }
+// the master meter ends the list (the master volume isn't in it), so master effects go before what it measures
+static Chain masterChain (te::Edit& edit)    { return { edit.getMasterPluginList(), *edit.getMasterPluginList().getPluginsOfType<te::LevelMeterPlugin>().getFirst() }; }
 
 // the effect at this spot in the chain, or the volume when the spot is the end.
 // skip leaves out an effect that's being moved

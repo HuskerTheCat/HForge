@@ -315,9 +315,13 @@ namespace
     {
         auto& folder = findFolder (song, a);
 
-        if ((bool) need (a, "keepTracks"))
-            for (auto track : folder.getAllSubTracks (false))
+        const bool keep = need (a, "keepTracks");
+
+        for (auto track : folder.getAllSubTracks (false))
+            if (keep)
                 song.edit().moveTrack (track, te::TrackInsertPoint (folder, true));
+            else if (auto audio = dynamic_cast<te::AudioTrack*> (track))
+                clearSidechainsFrom (song.edit(), *audio);      // like removeTrack, nothing ducks from a gone track
 
         song.edit().deleteTrack (&folder);
     }
@@ -368,6 +372,7 @@ namespace
     {
         auto& track = findTrack (song, a);
         auto plugin = instrumentPlugin (track);
+        checkNotFrozen (track);
 
         if (auto synth = dynamic_cast<SynthPlugin*> (plugin))
         {
@@ -630,7 +635,7 @@ namespace
         if (auto audio = dynamic_cast<te::WaveAudioClip*> (&clip))
         {
             const auto position = clip.getPosition();
-            end = std::min (end, position.getStart() + (audio->getSourceLength() - position.getOffset()));
+            end = std::min (end, position.getStart() + (audio->getMaximumLength() - position.getOffset()));  // stretched if it follows the tempo
         }
         else if (auto midi = dynamic_cast<te::MidiClip*> (&clip))
         {
@@ -848,10 +853,11 @@ namespace
             if (audio == nullptr)
                 fail ("Only sound clips have fades and reverse");
 
-            const auto start = clip.getStartBeat().inBeats();
+            const auto start = clip.getStartBeat().inBeats(), end = clip.getEndBeat().inBeats();
 
+            // in beats from each end, the tempo can change inside the clip
             if (a.hasProperty ("fadeIn"))  audio->setFadeIn (timeRange (song.edit(), start, atLeast (a, "fadeIn", 0)).getLength());
-            if (a.hasProperty ("fadeOut")) audio->setFadeOut (timeRange (song.edit(), start, atLeast (a, "fadeOut", 0)).getLength());
+            if (a.hasProperty ("fadeOut")) audio->setFadeOut (timeAt (song.edit(), end) - timeAt (song.edit(), std::max (0.0, end - atLeast (a, "fadeOut", 0))));
             if (a.hasProperty ("reversed")) audio->setIsReversed ((bool) a["reversed"]);
         }
     }
@@ -920,7 +926,7 @@ namespace
 
         if (wanted > position.getEnd())
         {
-            if (wanted - position.getStart() + position.getOffset() > before->getSourceLength())
+            if (wanted - position.getStart() + position.getOffset() > before->getMaximumLength())
                 fail ("The earlier clip has no more of its sound left to blend with");
 
             before->setEnd (wanted, true);
@@ -1033,7 +1039,8 @@ namespace
         return { juce::jlimit (0, 127, (int) num (a, "pitch")),
                  juce::jlimit (1, 127, (int) num (a, "velocity")),
                  te::BeatPosition::fromBeats (atLeast (a, "start", 0)),
-                 te::BeatDuration::fromBeats (atLeast (a, "length", shortest)) };
+                 // imported MIDI can have notes a tick long, they still have to be editable
+                 te::BeatDuration::fromBeats (std::max (shortest, num (a, "length"))) };
     }
 
     te::MidiNote* noteAt (te::MidiClip& clip, int index)
@@ -1265,23 +1272,15 @@ namespace
     // ---- tempo and time signature changes. The first of each is the song's own (setSong). ----
     // They're found by the beat they start on.
 
-    // the loop and every clip stay on the same beats while the tempo changes under them
+    // The loop, every clip and the notes inside them stay on the same beats while the tempo changes
+    // under them, the same as when the song's own tempo changes. Sound clips that don't follow the
+    // tempo keep their length in seconds, so none of the sound gets cut off.
     void keepBeats (te::Edit& edit, const std::function<void()>& change)
     {
-        struct Placed { te::Clip::Ptr clip; double start, end; };
-        std::vector<Placed> placed;
-
-        for (auto track : te::getAudioTracks (edit))
-            for (auto clip : track->getClips())
-                placed.push_back ({ clip, clip->getStartBeat().inBeats(), clip->getEndBeat().inBeats() });
-
-        auto& transport = edit.getTransport();
-        const auto loop = edit.tempoSequence.toBeats (transport.getLoopRange());
+        te::EditTimecodeRemapperSnapshot before;
+        before.savePreChangeState (edit);
         change();
-        transport.setLoopRange (edit.tempoSequence.toTime (loop));
-
-        for (auto& p : placed)
-            p.clip->setPosition ({ { timeAt (edit, p.start), timeAt (edit, p.end) }, p.clip->getPosition().getOffset() });
+        before.remapEdit (edit);
     }
 
     bool sameBeat (double x, double y) { return std::abs (x - y) < 0.001; }
@@ -1526,6 +1525,30 @@ bool changesSong (const juce::String& name)
 
 void runCommand (Song& song, const juce::String& name, const juce::var& args)
 {
+    // several edits that undo as one, like a tool run on every picked clip: { commands: [{ command, args }] }
+    if (name == "batch")
+    {
+        auto list = need (args, "commands").getArray();
+
+        if (list == nullptr)
+            fail ("commands has to be a list");
+
+        song.edit().getUndoManager().beginNewTransaction();
+
+        for (auto& item : *list)
+        {
+            const auto inner = commands.find (item["command"].toString());
+
+            if (inner == commands.end() || inner->second.kind != Kind::edit)
+                fail ("Can't batch " + item["command"].toString());
+
+            inner->second.run (song, item["args"]);
+        }
+
+        song.markChanged();
+        return;
+    }
+
     const auto found = commands.find (name);
 
     if (found == commands.end())

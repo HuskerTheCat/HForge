@@ -105,6 +105,7 @@ int main (int argc, char** argv)
     }
 
     auto engine = makeEngine ("HForgeTests");
+    engine->getPluginManager().knownPluginList.clear();     // the last run's scan is remembered and would add to the lists
     Song song (*engine);
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
@@ -195,6 +196,14 @@ int main (int argc, char** argv)
              && clips (song, 0)[1]["id"] != clips (song, 0)[0]["id"]
              && clips (song, 0)[1]["notes"].size() == 4,
            "duplicate goes right after");
+
+    const auto copy = q (clips (song, 0)[1]["id"]);
+    const juce::String note = ",\"notes\":[{\"pitch\":72,\"start\":1,\"length\":1,\"velocity\":100}]}}";
+    run (song, "batch", "{\"commands\":[{\"command\":\"addNotes\",\"args\":{\"clip\":" + clip + note
+           + ",{\"command\":\"addNotes\",\"args\":{\"clip\":" + copy + note + "]}");
+    check (clips (song, 0)[0]["notes"].size() == 5 && clips (song, 0)[1]["notes"].size() == 5, "a batch runs every command");
+    run (song, "undo");
+    check (clips (song, 0)[0]["notes"].size() == 4 && clips (song, 0)[1]["notes"].size() == 4, "and one undo takes all of it back");
 
     run (song, "splitClip", "{\"clip\":" + clip + ",\"beat\":8}");
     check (clips (song, 0).size() == 3 && near (clips (song, 0)[0]["length"], 8)
@@ -326,6 +335,10 @@ int main (int argc, char** argv)
              && near (tracks (song)[0]["sends"][1], 0), "a send makes its bus track");
     song.exportWav (dir.getChildFile ("send.wav"));
     check (difference (audio (wav), audio (dir.getChildFile ("send.wav"))) > 0.005f, "the send adds reverb to the sound");
+    run (song, "setTrack", "{\"track\":" + track + ",\"solo\":true}");
+    song.exportWav (dir.getChildFile ("send solo.wav"));
+    check (difference (audio (wav), audio (dir.getChildFile ("send solo.wav"))) > 0.005f, "soloing a track keeps its reverb");
+    run (song, "setTrack", "{\"track\":" + track + ",\"solo\":false}");
     run (song, "setSend", "{\"track\":" + track + ",\"bus\":0,\"amount\":0.25}");
     check (tracks (song).size() == 2 && near (tracks (song)[0]["sends"][0], 0.25), "a second send reuses the bus track");
     run (song, "setSend", "{\"track\":" + track + ",\"bus\":0,\"amount\":0}");
@@ -350,7 +363,7 @@ int main (int argc, char** argv)
         for (int t = 0; t < midiFile.getNumTracks(); ++t)
             for (auto* event : *midiFile.getTrack (t))
                 midiNotes += event->message.isNoteOn() ? 1 : 0;
-    check (midiNotes > 0, "midi export has the notes");
+    check (midiNotes > 0 && midiFile.getNumTracks() == 1 + (int) tracks (song).size(), "midi export has the notes, a MIDI track for each track");
 
     const auto stems = dir.getChildFile ("stems");
     song.exportStems (stems);
@@ -374,9 +387,11 @@ int main (int argc, char** argv)
     check (! song.hasUnsavedChanges(), "saved song is clean");
 
     const auto before = juce::JSON::toString (tracks (song));
+    const int loadedBefore = songState (song)["loaded"];
     song.createNew();
     song.open (dir.getChildFile ("My Song/My Song.hforge"));
     check (juce::JSON::toString (tracks (song)) == before, "reopen gives the same song");
+    check ((int) songState (song)["loaded"] > loadedBefore, "the screen can tell another song was opened");
     check (songState (song)["markers"].size() == 2 && songState (song)["markers"][1]["name"] == "Chorus", "markers get saved");
     song.rename ("Renamed");
     check (song.name() == "Renamed" && dir.getChildFile ("Renamed/Renamed.hforge").existsAsFile()
@@ -384,6 +399,11 @@ int main (int argc, char** argv)
     check (throws ([&] { song.rename ("  "); }), "a blank name errors");
     song.save();
     check (dir.getChildFile ("Renamed/Renamed.hforge").existsAsFile(), "and it saves under the new name");
+
+    // the picker only warns about the file picked, and a song lives in a folder of its own one level down
+    song.createNew();
+    check (throws ([&] { song.saveAs (dir.getChildFile ("Renamed.hforge")); }) && song.file() == juce::File(),
+           "save as won't overwrite another song with the same name");
 
     // track tools
     song.createNew();
@@ -474,6 +494,17 @@ int main (int argc, char** argv)
     run (song, "removeTimeSig", "{\"beat\":14}");
     check (state()["signatures"].size() == 2 && throws ([&] { run (song, "removeTimeSig", "{\"beat\":0}"); }),
            "remove one, but not the first");
+
+    // the right half of a split clip starts part way into its notes, they have to stay put too
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":16,\"length\":8}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":60,\"start\":6,\"length\":1,\"velocity\":100}]}");
+    run (song, "splitClip", "{\"clip\":" + q (clips (song, 0)[0]["id"]) + ",\"beat\":20}");
+    run (song, "addTempo", "{\"beat\":8,\"bpm\":200}");
+    check (near (clips (song, 0)[1]["start"], 20) && near (clips (song, 0)[1]["offset"], 4),
+           "a tempo change keeps the notes of a split clip on their beats");
 
     // changing the sound, and undoing it
     song.createNew();
@@ -761,6 +792,8 @@ int main (int argc, char** argv)
         run (song, "addEffect", R"({"track":"master","type":"reverb","index":0})");
         run (song, "addEffect", R"({"track":"master","type":"delay","index":1})");
         check (master().size() == 2 && master()[0]["name"] == "Reverb" && master()[1]["name"] == "Delay", "add master effects");
+        check (dynamic_cast<te::LevelMeterPlugin*> (song.edit().getMasterPluginList().getPlugins().getLast().get()) != nullptr,
+               "master effects go before the master meter, so it hears them");
         check (difference (dry, render ("wet.wav")) > 0.01f, "master effects change the sound");
 
         run (song, "moveEffect", "{\"effect\":" + q (master()[1]["id"]) + ",\"index\":0}");
@@ -1115,6 +1148,12 @@ int main (int argc, char** argv)
            "following the tempo of a sound with no beat errors");
     check (! (bool) clips (song, 0)[0]["audio"]["followTempo"], "and the clip stays as it was");
 
+    // a sound that doesn't follow the tempo plays at its own speed, so a faster tempo can't cut it short
+    run (song, "addTempo", "{\"beat\":2,\"bpm\":" + juce::String (2 * (double) songState (song)["bpm"]) + "}");
+    check (near (clips (song, 0)[0]["start"], audioStart) && near (clips (song, 0)[0]["length"], 2),
+           "a tempo change keeps a sound clip's start beat and its whole sound");
+    run (song, "undo");
+
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
     run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
                               + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}");
@@ -1229,10 +1268,11 @@ int main (int argc, char** argv)
     te::getAudioTracks (song.edit()).getFirst()->getLevelMeterPlugin()->measurer.processBuffer (halfScale, 0, 512);
 
     const auto meters = song.levels().take (song.edit());
+    const double masterDb = songState (song)["masterVolume"];      // a new song starts the master a little down
     check (meters["tracks"].size() == 1 && meters["tracks"][0]["id"] == tracks (song)[0]["id"]
              && std::abs ((double) meters["tracks"][0]["level"] + 6.0) < 1.0
-             && std::abs ((double) meters["master"] + 6.0) < 1.0,
-           "meters read the level of what plays");
+             && std::abs ((double) meters["master"] - (masterDb - 6.0)) < 1.0,
+           "meters read the level of what plays, the master after its volume");
     check ((double) song.levels().take (song.edit())["master"] < -90, "and drop back once it's quiet");
     run (song, "removeTrack", "{\"track\":" + q (tracks (song)[0]["id"]) + "}");
     check (song.levels().take (song.edit())["tracks"].size() == 0, "a deleted track leaves the meters");
@@ -1319,6 +1359,9 @@ int main (int argc, char** argv)
     run (song, "setSong", R"({"countIn":1})");
     check (throws ([&] { run (song, "addHummed", "{\"track\":\"\",\"root\":0,\"minor\":false,\"snapKey\":true,\"grid\":0.25,\"notes\":[]}"); }),
            "humming needs a track");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":40,\"start\":0,\"length\":0.001,\"velocity\":90}]}");     // imported MIDI has notes a tick long
+    check (clips (song, 0)[0]["notes"].size() == 3, "a very short note is made the shortest length, not refused");
 
     // a loop that says its tempo is stretched to the song's tempo
     check (bpmInName ("Dance Loop 01 - 120BPM - Am") == 120 && bpmInName ("beat 98 bpm") == 98 && bpmInName ("Piano loop") == 0,
@@ -1327,6 +1370,12 @@ int main (int argc, char** argv)
     song.saveAs (dir.getChildFile ("Loop Song.hforge"));
     song.importAudio (nullptr, tone, 0, 60);        // one second at 60 BPM, whatever tempo the song is at
     check (near (clips (song, 0)[0]["length"], 1), "a loop is stretched to the song tempo");
+    const auto loopClip = q (clips (song, 0)[0]["id"]);
+    check (near (clips (song, 0)[0]["audio"]["to"], 1), "the stretched loop shows all of its sound");
+    run (song, "resizeClip", "{\"clip\":" + loopClip + ",\"length\":50}");
+    check (near (clips (song, 0)[0]["length"], 1), "a stretched loop can't be longer than its beats");
+    run (song, "resizeClip", "{\"clip\":" + loopClip + ",\"length\":0.5}");
+    check (near (clips (song, 0)[0]["length"], 0.5) && near (clips (song, 0)[0]["audio"]["to"], 0.5), "or it can be cut shorter");
 
     // sidechain: the bass is squeezed by the kick, and the kick itself is muted so only its effect is heard
     song.createNew();
@@ -1380,6 +1429,42 @@ int main (int argc, char** argv)
     run (song, "removeTrack", "{\"track\":" + kick + "}");
     check (squeezer()["sidechain"].toString().isEmpty() && std::abs (tail ("gone.wav") - squeezedByItself) < squeezedByItself * 0.05f,
            "deleting the kick puts the bass back to squeezing from its own sound");
+    run (song, "undo");
+    run (song, "setEffect", "{\"effect\":" + comp + ",\"sidechain\":" + kick + "}");
+    run (song, "addFolder");
+    const auto kickFolder = q (songState (song)["folders"][0]["id"]);
+    run (song, "putInFolder", "{\"track\":" + kick + ",\"folder\":" + kickFolder + "}");
+    run (song, "removeFolder", "{\"folder\":" + kickFolder + ",\"keepTracks\":false}");
+    check (tracks (song).size() == 1 && std::abs (tail ("folder gone.wav") - squeezedByItself) < squeezedByItself * 0.05f,
+           "so does deleting a folder with the kick in it");
+
+    // stems: each track on its own, even while another one is soloed
+    song.createNew();
+    for (int i = 0; i < 2; ++i)
+    {
+        run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+        run (song, "addClip", "{\"track\":" + q (tracks (song)[i]["id"]) + ",\"start\":0,\"length\":4}");
+        run (song, "addNotes", "{\"clip\":" + q (clips (song, i)[0]["id"])
+               + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":3,\"velocity\":100}]}");
+    }
+    run (song, "setTrack", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"solo\":true}");
+    const auto soloStems = dir.getChildFile ("Solo stems");
+    song.exportStems (soloStems);
+    auto soloStemFiles = soloStems.findChildFiles (juce::File::findFiles, false, "*.wav");
+    soloStemFiles.sort();
+    check (soloStemFiles.size() == 2 && peak (soloStemFiles[0]) > 0.01f && peak (soloStemFiles[1]) > 0.01f,
+           "a soloed track doesn't leave the other stems silent");
+    check ((bool) tracks (song)[0]["solo"] && ! song.edit().getUndoManager().canRedo(), "and the solo is still on after");
+    // the reverb bus gets a stem of its own, and the dry stems stay dry
+    run (song, "setTrack", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"solo\":false}");
+    run (song, "setSend", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"bus\":0,\"amount\":1}");
+    const auto busStems = dir.getChildFile ("Bus stems");
+    song.exportStems (busStems);
+    auto busStemFiles = busStems.findChildFiles (juce::File::findFiles, false, "*.wav");
+    busStemFiles.sort();
+    check (busStemFiles.size() == 3 && busStemFiles[2].getFileName().contains ("Reverb") && peak (busStemFiles[2]) > 0.001f
+             && difference (audio (soloStemFiles[0]), audio (busStemFiles[0])) < 0.002f, "the reverb bus gets its own stem");
+    check (! (bool) tracks (song)[0]["mute"], "and the track sending to it isn't left muted");
 
     // freeze: the sound is rendered into the song's folder and plays from there
     song.createNew();

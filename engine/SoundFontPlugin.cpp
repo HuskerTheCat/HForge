@@ -88,12 +88,15 @@ void SoundFontPlugin::loadPlayer()
     if (next != nullptr)
         tsf_set_output (next, TSF_STEREO_UNWEAVED, (int) rate, gainDb);
 
-    const juce::ScopedLock sl (lock);
+    tsf* old = nullptr;
 
-    if (player != nullptr)
-        tsf_close (player);
+    {
+        const juce::ScopedLock sl (lock);
+        old = std::exchange (player, next);
+    }
 
-    player = next;
+    if (old != nullptr)
+        tsf_close (old);      // freeing a whole sound takes a while, the audio doesn't wait for it
 }
 
 void SoundFontPlugin::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
@@ -172,9 +175,10 @@ void SoundFontPlugin::render (juce::AudioBuffer<float>& out, int start, int leng
 
 void SoundFontPlugin::applyToBuffer (const te::PluginRenderContext& fc)
 {
-    const juce::ScopedTryLock sl (lock);    // skip a block while the sound is being swapped
+    // the knobs and a sound swap only hold this for a moment, skipping the block instead would drop its notes too
+    const juce::ScopedLock sl (lock);
 
-    if (! sl.isLocked() || player == nullptr || fc.destBuffer == nullptr)
+    if (player == nullptr || fc.destBuffer == nullptr)
         return;
 
     midi.clear();
