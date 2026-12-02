@@ -378,6 +378,11 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; align-items: center; max-width: 620px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 24px; }
 .shortcuts h3 { grid-column: 1 / -1; margin: 0 0 6px; }
+.shortcuts { max-height: 90vh; overflow-y: auto; cursor: default; }
+.shortcuts .hint { grid-column: 1 / -1; margin: 0 0 6px; color: var(--dim, #999); }
+.shortcuts .keycap { justify-self: end; color: var(--accent); white-space: nowrap; }
+.shortcuts .keycap.waiting { border-color: var(--accent); }
+.shortcuts .reset { margin-left: 10px; font-size: 11px; }
 .shortcuts kbd { justify-self: end; color: var(--accent); font-family: inherit; white-space: nowrap; }
 
 /* the mixer: a column per track, the master at the right end */
