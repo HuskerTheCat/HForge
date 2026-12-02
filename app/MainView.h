@@ -37,6 +37,7 @@ private:
     void timerCallback() override;
     void autosave();
     void recover();         // the unsaved song from before a crash
+    void askToRecover();
 
     std::optional<juce::WebBrowserComponent::Resource> resource (const juce::String& path);
     juce::WebBrowserComponent::Options browserOptions();

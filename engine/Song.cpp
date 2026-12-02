@@ -295,6 +295,16 @@ void Song::rename (const juce::String& wanted)
         fail (problem);
 }
 
+int Song::countIn() const
+{
+    return engine.getPropertyStorage().getPropertiesFile().getIntValue ("hforgeCountIn", 1);
+}
+
+void Song::setCountIn (int bars)
+{
+    engine.getPropertyStorage().getPropertiesFile().setValue ("hforgeCountIn", juce::jlimit (0, 2, bars));
+}
+
 void Song::saveCopy (const juce::File& copy)
 {
     if (auto result = copy.getParentDirectory().createDirectory(); result.failed())
@@ -453,8 +463,8 @@ void Song::startRecording (te::AudioTrack& track)
     microphone->setFilenameMask ("%projectdir%/audio/%track%_%take%");
     microphone->setMonitorMode (te::InputDevice::MonitorMode::off);      // no feedback through the speakers
     // clicks at the song's tempo before it starts
-    current->setCountInMode (countInBars == 0 ? te::Edit::CountIn::none
-                           : countInBars == 1 ? te::Edit::CountIn::oneBar : te::Edit::CountIn::twoBar);
+    current->setCountInMode (countIn() == 0 ? te::Edit::CountIn::none
+                           : countIn() == 1 ? te::Edit::CountIn::oneBar : te::Edit::CountIn::twoBar);
 
     if (! microphone->isEnabled())
         microphone->setEnabled (true);

@@ -296,7 +296,7 @@ juce::var songState (const Song& song)
                      { "beatsPerBar", edit.tempoSequence.getTimeSig (0)->numerator.get() },
                      { "masterVolume", edit.getMasterVolumePlugin()->getVolumeDb() },
                      { "metronome", edit.clickTrackEnabled.get() },
-                     { "countIn", song.countInBars },
+                     { "countIn", song.countIn() },
                      { "masterEffects", masterEffects },
                      { "masterAutomation", object ({ { "knobs", masterKnobList }, { "automation", masterLines } }) },
                      { "loopOn", edit.getTransport().looping.get() },

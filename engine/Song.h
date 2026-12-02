@@ -84,7 +84,10 @@ namespace hforge
         // which turns the take into a clip. Like importAudio it needs the song saved, the take
         // goes into the song's audio folder.
         void startRecording (te::AudioTrack&);
-        int countInBars = 1;                    // bars of clicks before a take starts, 0 for none, 2 at most
+        // Bars of clicks before a take starts, 0 for none, 2 at most. It's a setting of the app, not of one song,
+        // so it's kept in the settings file and comes back after a restart.
+        int countIn() const;
+        void setCountIn (int bars);
         void stopRecording();
         juce::String recordingTrack() const;    // id of the track being recorded, empty when not recording
         float micLevel();                       // how loud the microphone got since the last call, in dB (-100 is silent)

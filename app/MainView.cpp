@@ -39,7 +39,7 @@ MainView::MainView() : browser (browserOptions())
     startTimerHz (30);
 
     if (recoveryFile().existsAsFile())
-        report ([this] { recover(); });
+        askToRecover();
 }
 
 // Brings back the unsaved song from last time. A copy that won't load is thrown away,
@@ -65,6 +65,23 @@ Browser::Options MainView::browserOptions()
         .withWinWebView2Options (Browser::Options::WinWebView2()
             .withUserDataFolder (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                                      .getChildFile ("HForge/WebView")))
+// Offers the unsaved song from last time. Closing the box without picking keeps the copy for the next start.
+void MainView::askToRecover()
+{
+    auto options = juce::MessageBoxOptions()
+                       .withTitle ("Unsaved song found")
+                       .withMessage ("HForge closed before your last song was saved. Bring it back?")
+                       .withButton ("Bring it back", 1)
+                       .withButton ("Throw it away", 2)
+                       .withAssociatedComponent (this);
+
+    juce::AlertWindow::showAsync (options, [this] (int result)
+    {
+        if (result == 1)      attempt ([this] { recover(); });
+        else if (result == 2) recoveryFile().deleteFile();
+    });
+}
+
         .withNativeIntegrationEnabled()
         .withResourceProvider ([this] (const juce::String& path) { return resource (path); })
         .withNativeFunction ("command", [this] (const juce::Array<juce::var>& args, Browser::NativeFunctionCompletion done)
