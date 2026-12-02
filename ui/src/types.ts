@@ -34,6 +34,7 @@ export interface Track {
   isReturn: boolean;                 // a bus's own track, which plays what the sends bring in
   frozen: boolean;                   // plays its rendered sound, so its clips and effects are locked
   plugin: string; error: string;     // plugin is set when the instrument is a VST3
+  sound: { attack: number; release: number; brightness: number } | null;   // the knobs, when the instrument has them
   effects: Effect[];
   knobs: Knob[];
   automation: Line[];

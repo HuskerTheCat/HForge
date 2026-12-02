@@ -7,6 +7,7 @@
 #include "Loops.h"
 #include "Sends.h"
 #include "Samples.h"
+#include "SoundFontPlugin.h"
 
 namespace hforge
 {
@@ -163,6 +164,11 @@ namespace
         auto synth = instrumentPlugin (track);
         auto external = dynamic_cast<te::ExternalPlugin*> (synth);
 
+        juce::var sound;    // the knobs, only there when the instrument has them
+        if (auto font = dynamic_cast<SoundFontPlugin*> (synth))
+            sound = object ({ { "attack", font->attack() }, { "release", font->release() },
+                              { "brightness", font->brightness() } });
+
 
         juce::Array<juce::var> sends;      // how much goes to each bus
         for (int bus = 0; bus < sendBusCount; ++bus)
@@ -175,6 +181,7 @@ namespace
                          { "audio", synth == nullptr },
                          { "instrument", synth != nullptr ? instrumentOf (*synth) : juce::String() },
                          { "plugin", external != nullptr ? external->itemID.toString() : juce::String() },
+                         { "sound", sound },
                          { "error", loadError (synth) },
                          { "mute", track.isMuted (false) },
                          { "solo", track.isSolo (false) },

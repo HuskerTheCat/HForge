@@ -11,13 +11,21 @@ namespace
     constexpr int chunk = 512;          // most samples rendered in one go
     constexpr float gainDb = -3.0f;
     const juce::Identifier instrumentProperty ("instrument");
+    const juce::Identifier attackProperty ("attack"), releaseProperty ("release"), brightnessProperty ("brightness");
+
+    constexpr float maxAttack = 2.0f, maxRelease = 4.0f;    // seconds the knobs can add
+    constexpr float dullestHz = 200.0f, brightestHz = 20000.0f;
 }
 
 SoundFontPlugin::SoundFontPlugin (te::PluginCreationInfo info) : te::Plugin (info)
 {
     instrument.referTo (state, instrumentProperty, getUndoManager());
+    attackTime.referTo (state, attackProperty, getUndoManager(), 0.0f);
+    releaseTime.referTo (state, releaseProperty, getUndoManager(), 0.0f);
+    bright.referTo (state, brightnessProperty, getUndoManager(), 1.0f);
     scratch.resize (chunk * 2);
     midi.ensureSize (8192);
+    applyKnobs();
     loadPlayer();
 }
 
@@ -33,6 +41,38 @@ void SoundFontPlugin::setInstrument (const juce::String& id)
 {
     findInstrument (id);
     instrument.setValue (id, getUndoManager());
+}
+
+void SoundFontPlugin::setAttack (float seconds)
+{
+    attackTime.setValue (juce::jlimit (0.0f, maxAttack, seconds), getUndoManager());
+}
+
+void SoundFontPlugin::setRelease (float seconds)
+{
+    releaseTime.setValue (juce::jlimit (0.0f, maxRelease, seconds), getUndoManager());
+}
+
+void SoundFontPlugin::setBrightness (float amount)
+{
+    bright.setValue (juce::jlimit (0.0f, 1.0f, amount), getUndoManager());
+}
+
+// brightness is a low-pass filter on the whole sound, spread evenly from 200 Hz up to 20 kHz
+void SoundFontPlugin::applyKnobs()
+{
+    const juce::ScopedLock sl (lock);
+    attackNow = attackTime.get();
+    releaseNow = releaseTime.get();
+    filtering = bright.get() < 1.0f;
+
+    if (filtering)
+    {
+        const auto hz = dullestHz * std::pow (brightestHz / dullestHz, bright.get());
+
+        for (auto& f : filters)
+            f.setCoefficients (juce::IIRCoefficients::makeLowPass (rate, hz));
+    }
 }
 
 // a song can name a sound whose file has been removed, that track stays silent
@@ -63,13 +103,21 @@ void SoundFontPlugin::valueTreePropertyChanged (juce::ValueTree& v, const juce::
         instrument.forceUpdateOfCachedValue();
         loadPlayer();
     }
+    else if (v == state && (id == attackProperty || id == releaseProperty || id == brightnessProperty))
+    {
+        attackTime.forceUpdateOfCachedValue();
+        releaseTime.forceUpdateOfCachedValue();
+        bright.forceUpdateOfCachedValue();
+        applyKnobs();
+    }
 
     te::Plugin::valueTreePropertyChanged (v, id);
 }
 
 void SoundFontPlugin::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
-    te::copyPropertiesToCachedValues (v, instrument);
+    te::copyPropertiesToCachedValues (v, instrument, attackTime, releaseTime, bright);
+    applyKnobs();
 }
 
 void SoundFontPlugin::initialise (const te::PluginInitialisationInfo& info)
@@ -79,6 +127,8 @@ void SoundFontPlugin::initialise (const te::PluginInitialisationInfo& info)
 
     if (player != nullptr)
         tsf_set_output (player, TSF_STEREO_UNWEAVED, (int) rate, gainDb);
+
+    applyKnobs();   // the filter depends on the sample rate
 }
 
 void SoundFontPlugin::deinitialise() {}
@@ -93,7 +143,7 @@ void SoundFontPlugin::reset()
 
 void SoundFontPlugin::handle (const juce::MidiMessage& m)
 {
-    if (m.isNoteOn())               tsf_channel_note_on (player, 0, m.getNoteNumber(), m.getFloatVelocity());
+    if (m.isNoteOn())               noteOnShaped (player, 0, m.getNoteNumber(), m.getFloatVelocity(), attackNow, releaseNow);
     else if (m.isNoteOff())         tsf_channel_note_off (player, 0, m.getNoteNumber());
     else if (m.isAllNotesOff())     tsf_channel_note_off_all (player, 0);
     else if (m.isAllSoundOff())     tsf_channel_sounds_off_all (player, 0);
@@ -107,6 +157,10 @@ void SoundFontPlugin::render (juce::AudioBuffer<float>& out, int start, int leng
     {
         const int n = std::min (length, chunk);
         tsf_render_float (player, scratch.data(), n, 0);   // n left samples, then n right
+
+        if (filtering)
+            for (int channel = 0; channel < 2; ++channel)
+                filters[channel].processSamples (scratch.data() + channel * n, n);
 
         for (int channel = 0; channel < std::min (2, out.getNumChannels()); ++channel)
             out.addFrom (channel, start, scratch.data() + channel * n, n);

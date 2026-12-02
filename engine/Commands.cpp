@@ -7,6 +7,7 @@
 #include "MidiTools.h"
 #include "Plugins.h"
 #include "SongState.h"
+#include "SoundFontPlugin.h"
 
 namespace hforge
 {
@@ -358,6 +359,20 @@ namespace
             checkNotFrozen (track);
             changeInstrument (track, a["instrument"].toString());
         }
+    }
+
+    // the knobs on a track's instrument: attack, release (seconds added) and brightness (0 to 1)
+    void setSound (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+        auto synth = dynamic_cast<SoundFontPlugin*> (instrumentPlugin (track));
+
+        if (synth == nullptr)
+            fail ("This track's instrument has no sound knobs");
+
+        if (a.hasProperty ("attack"))      synth->setAttack ((float) num (a, "attack"));
+        if (a.hasProperty ("release"))     synth->setRelease ((float) num (a, "release"));
+        if (a.hasProperty ("brightness"))  synth->setBrightness ((float) num (a, "brightness"));
     }
 
     void setSend (Song& song, const juce::var& a)
@@ -1457,7 +1472,7 @@ namespace
     const std::map<juce::String, Command> commands
     {
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
-        { "setSend", { setSend } },
+        { "setSend", { setSend } },         { "setSound", { setSound } },
         { "moveTrack", { moveTrack } },     { "duplicateTrack", { duplicateTrack } },
         { "addFolder", { addFolder } },     { "setFolder", { setFolder } },       { "removeFolder", { removeFolder } },
         { "moveFolder", { moveFolder } },

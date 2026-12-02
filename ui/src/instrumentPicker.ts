@@ -1,5 +1,5 @@
 import { preview, send } from './bridge';
-import { button, el } from './dom';
+import { button, el, slider } from './dom';
 import { isFavorite, star } from './favorites';
 import { instrumentIcon } from './icons';
 import { octaveLabel } from './pianoKeys';
@@ -83,7 +83,19 @@ export function instrumentPicker() {
   search.oninput = () => { view.search = search.value; filter(); };
   filter();
 
+  // shape the sound: slower fade in, longer fade out, duller. Plays a chord so you hear it.
+  const shape = (label: string, name: 'attack' | 'release' | 'brightness', max: number, tip: string) =>
+    el('label', { className: 'shape' }, label,
+      slider(0, max, 0.01, track.sound![name], tip, v => {
+        send('setSound', { track: track.id, [name]: v });
+        preview(track.id, [60, 64, 67]);
+      }));
+
   picker.append(
+    ...(track.sound ? [el('div', { className: 'row' },
+      shape('Attack', 'attack', 2, 'Seconds added to the fade in of every note'),
+      shape('Release', 'release', 4, 'Seconds added to the fade out after a note ends'),
+      shape('Brightness', 'brightness', 1, 'All the way right is the sound as it is, left is duller'))] : []),
     el('div', { className: 'row' },
       el('small', { textContent: `Play with your keyboard: A to ; (Z and X change octave, now ${octaveLabel()})` }),
       search,

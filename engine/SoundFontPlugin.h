@@ -17,6 +17,14 @@ namespace hforge
         juce::String instrumentId() const               { return instrument.get(); }
         void setInstrument (const juce::String& id);    // throws if there's no such sound
 
+        // The knobs. Attack and release add seconds to the sound's own, brightness is 1 (open) down to 0 (dull).
+        float attack() const                            { return attackTime.get(); }
+        float release() const                           { return releaseTime.get(); }
+        float brightness() const                        { return bright.get(); }
+        void setAttack (float seconds);
+        void setRelease (float seconds);
+        void setBrightness (float amount);
+
         juce::String getName() const override           { return "SoundFont"; }
         juce::String getPluginType() override           { return xmlTypeName; }
         juce::String getSelectableDescription() override { return getName(); }
@@ -39,9 +47,14 @@ namespace hforge
         void loadPlayer();
         void handle (const juce::MidiMessage&);
         void render (juce::AudioBuffer<float>&, int start, int length);
+        void applyKnobs();      // copies the saved knob values to what the audio thread uses
 
         juce::CachedValue<juce::String> instrument;
-        juce::CriticalSection lock;
+        juce::CachedValue<float> attackTime, releaseTime, bright;
+        juce::CriticalSection lock;     // guards everything below
+        float attackNow = 0.0f, releaseNow = 0.0f;
+        bool filtering = false;         // brightness all the way up skips the filter
+        juce::IIRFilter filters[2];     // left and right, the brightness knob
         tsf* player = nullptr;
         double rate = 44100.0;
         std::vector<float> scratch;

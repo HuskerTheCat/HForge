@@ -21,4 +21,7 @@ namespace hforge
 
     // A fresh player set to that sound. Close it with tsf_close. Message thread only.
     tsf* createPlayer (const Instrument&);
+
+    // Plays a note with extra attack and release (seconds) on top of what the sound already has.
+    void noteOnShaped (tsf*, int channel, int key, float velocity, float extraAttack, float extraRelease);
 }

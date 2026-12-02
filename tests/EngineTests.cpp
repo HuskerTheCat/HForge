@@ -503,6 +503,34 @@ int main (int argc, char** argv)
         check (level > 0.02f && level < 1.0f, "instrument is audible and not clipping");
     }
 
+    // the sound knobs: a slow attack and a dull filter both make a short high note quieter, undo puts them back
+    {
+        song.createNew();
+        run (song, "addTrack", "{\"instrument\":\"" + font + "0:0\"}");
+        const auto tr = q (tracks (song)[0]["id"]);
+        run (song, "addClip", "{\"track\":" + tr + ",\"start\":0,\"length\":4}");
+        run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+               + ",\"notes\":[{\"pitch\":84,\"start\":0,\"length\":1,\"velocity\":110}]}");
+        auto loud = [&]
+        {
+            const auto out = dir.getChildFile ("knobs.wav");
+            song.exportWav (out);
+            return peak (out);
+        };
+
+        const auto plain = loud();
+        check (near (tracks (song)[0]["sound"]["attack"], 0) && near (tracks (song)[0]["sound"]["brightness"], 1),
+               "the knobs start untouched");
+        run (song, "setSound", "{\"track\":" + tr + ",\"attack\":2}");
+        check (near (tracks (song)[0]["sound"]["attack"], 2) && loud() < plain * 0.5f, "a slow attack is quieter on a short note");
+        run (song, "undo");
+        check (near (loud(), plain), "undo puts the attack back");
+        run (song, "setSound", "{\"track\":" + tr + ",\"brightness\":0}");
+        check (loud() < plain * 0.5f, "a dull sound is quieter up high");
+        run (song, "setSound", "{\"track\":" + tr + ",\"release\":3}");
+        check (near (tracks (song)[0]["sound"]["release"], 3), "release is saved");
+    }
+
     // chords go into one growing clip
     song.createNew();
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
