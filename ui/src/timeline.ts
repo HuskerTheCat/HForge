@@ -287,6 +287,16 @@ function copyButton(clip: Clip) {
   return button;
 }
 
+// A clip that was recorded over keeps its older takes: this shows which one plays ("2/3"), a click plays the next.
+function takeButton(clip: Clip) {
+  const { takes, take } = clip.audio!;
+  const button = el('button', { className: 'clip-take', title: 'Take that plays, click for the next one', textContent: `${take + 1}/${takes}` });
+  button.onpointerdown = e => e.stopPropagation();
+  button.ondblclick = e => e.stopPropagation();
+  button.onclick = () => send('setTake', { clip: clip.id, take: (take + 1) % takes });
+  return button;
+}
+
 // A sound clip's fade in and out: a shaded ramp from each top corner, with a knob to drag it longer or shorter.
 function fadeHandles(clip: Clip) {
   const audio = clip.audio!;
@@ -324,7 +334,8 @@ function clipBox(clip: Clip, track: Track) {
     style: `left:${clip.start * pxPerBeat}px;width:${clip.length * pxPerBeat}px`,
   }, el('div', { className: 'handle left' }), el('span', { textContent: clip.name }),
   clip.audio ? waveform(clip) : preview(clip), ...(clip.audio ? fadeHandles(clip) : []),
-  el('div', { className: 'handle' }), ...(narrow ? [] : [copyButton(clip)]));
+  el('div', { className: 'handle' }), ...(narrow ? [] : [copyButton(clip)]),
+  ...(clip.audio && clip.audio.takes > 1 ? [takeButton(clip)] : []));
   node.dataset.id = clip.id;
 
   node.onpointerdown = e => {

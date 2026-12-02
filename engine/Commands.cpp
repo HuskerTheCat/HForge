@@ -511,6 +511,22 @@ namespace
 
         makeRoom (*clip);
     }
+    // which of a sound clip's takes plays
+    void setTake (Song& song, const juce::var& a)
+    {
+        auto* clip = dynamic_cast<te::WaveAudioClip*> (&findClip (song, a));
+
+        if (clip == nullptr)
+            fail ("Only sound clips have takes");
+
+        const int take = (int) num (a, "take");
+
+        if (take < 0 || take >= numTakes (*clip))
+            fail ("That take is gone");
+
+        selectTake (*clip, take);
+    }
+
 
     void checkFits (te::Clip& clip, te::AudioTrack& track)
     {
@@ -1438,7 +1454,7 @@ namespace
         { "addClip", { addClip } },         { "moveClip", { moveClip } },         { "resizeClip", { resizeClip } },
         { "duplicateClip", { duplicateClip } }, { "pasteClip", { pasteClip } },   { "splitClip", { splitClip } },
         { "removeClip", { removeClip } },   { "moveClips", { moveClips } },       { "pasteClips", { pasteClips } },
-        { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },      { "stretchClip", { stretchClip } }, { "crossfadeClip", { crossfadeClip } },
+        { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },      { "setTake", { setTake } },       { "stretchClip", { stretchClip } }, { "crossfadeClip", { crossfadeClip } },
         { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
         { "joinClips", { joinClips } },
         { "setSend", { setSend } },

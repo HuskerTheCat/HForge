@@ -10,7 +10,7 @@ export interface Clip {
 }
 
 // peaks run 0 to 100 along the whole file, from and to (0 to 1) say which part the clip plays
-export interface Waveform { peaks: number[]; from: number; to: number; error: string; fadeIn: number; fadeOut: number; reversed: boolean; pitch: number; followTempo: boolean }
+export interface Waveform { peaks: number[]; from: number; to: number; error: string; fadeIn: number; fadeOut: number; reversed: boolean; takes: number; take: number; pitch: number; followTempo: boolean }
 
 export interface EffectSetting { id: string; name: string; min: number; max: number; value: number; format: string }
 export interface Effect {

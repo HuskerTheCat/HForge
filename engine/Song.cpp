@@ -429,6 +429,12 @@ void Song::startRecording (te::AudioTrack& track)
     if (microphone == nullptr)
         fail ("No microphone found. Pick an input in Settings > Audio");
 
+    recordedTrack = track.itemID.toString();
+    clipsBeforeTake.clear();
+
+    for (auto clip : track.getClips())
+        clipsBeforeTake.insert (clip->itemID.toString());
+
     songFile.getParentDirectory().getChildFile ("audio").createDirectory();
     microphone->setFilenameMask ("%projectdir%/audio/%track%_%take%");
     microphone->setMonitorMode (te::InputDevice::MonitorMode::off);      // no feedback through the speakers
@@ -459,9 +465,78 @@ void Song::startRecording (te::AudioTrack& track)
     transport.record (false);
 }
 
+// Takes are our own list on the clip (a clip's state holds the files). The engine's built-in takes
+// only work with project items, which songs here don't use.
+static const juce::Identifier takesId ("HFORGE_TAKES"), takeId ("HFORGE_TAKE"), currentTakeId ("hforgeTake");
+
+static juce::ValueTree takesOf (te::WaveAudioClip& clip)
+{
+    return clip.state.getChildWithName (takesId);
+}
+
+int numTakes (te::WaveAudioClip& clip)
+{
+    return takesOf (clip).getNumChildren();
+}
+
+int currentTake (te::WaveAudioClip& clip)
+{
+    return clip.state.getProperty (currentTakeId, 0);
+}
+
+static void addTake (te::WaveAudioClip& clip, const juce::File& file)
+{
+    auto* undo = &clip.edit.getUndoManager();
+    auto list = clip.state.getOrCreateChildWithName (takesId, undo);
+    juce::ValueTree take (takeId);
+    te::SourceFileReference (clip.edit, take, te::IDs::source).setToFile (file, te::SourceFileReference::PathStyle::chooseBest, false);
+    list.addChild (take, -1, undo);
+}
+
+void selectTake (te::WaveAudioClip& clip, int take)
+{
+    auto chosen = takesOf (clip).getChild (take);
+    const auto file = te::SourceFileReference (clip.edit, chosen, te::IDs::source).getFile();
+    te::SourceFileReference (clip.edit, clip.state, te::IDs::source).setToFile (file, te::SourceFileReference::PathStyle::chooseBest, false);
+    clip.state.setProperty (currentTakeId, take, &clip.edit.getUndoManager());
+}
+
+void keepAsTakes (te::AudioTrack& track, const std::set<juce::String>& before)
+{
+    constexpr double sameStart = 0.05;      // seconds
+
+    // look them all up first, merging changes the clips
+    std::vector<te::WaveAudioClip*> fresh, older;
+
+    for (auto clip : track.getClips())
+        if (auto sound = dynamic_cast<te::WaveAudioClip*> (clip))
+            (before.count (clip->itemID.toString()) > 0 ? older : fresh).push_back (sound);
+
+    for (auto newer : fresh)
+        for (auto old : older)
+        {
+            if (std::abs ((old->getPosition().getStart() - newer->getPosition().getStart()).inSeconds()) > sameStart
+                  || old->getPosition().getOffset().inSeconds() > sameStart)
+                continue;
+
+            // the first take of an older clip is the sound it already plays
+            if (numTakes (*old) == 0)
+                addTake (*old, old->getOriginalFile());
+
+            addTake (*old, newer->getOriginalFile());
+            newer->removeFromParent();
+            selectTake (*old, numTakes (*old) - 1);
+            break;
+        }
+}
+
 void Song::stopRecording()
 {
     current->getTransport().stop (false, false);        // turns what was recorded into a clip
+
+    for (auto track : te::getAudioTracks (*current))
+        if (track->itemID.toString() == recordedTrack)
+            keepAsTakes (*track, clipsBeforeTake);
 
     stopListening();
 

@@ -1007,6 +1007,29 @@ int main (int argc, char** argv)
            "importing onto a note track makes a new audio track");
     run (song, "undo");
     check (tracks (song).size() == 2, "one undo takes the new audio track back");
+    // a take recorded on top of it joins it as a second take
+    {
+        auto& audioTrack = *te::getAudioTracks (song.edit())[0];
+        const std::set<juce::String> before { audioClip.unquoted() };
+        const auto at = song.edit().tempoSequence.toTime (te::BeatPosition::fromBeats (audioStart));
+        const auto second = dir.getChildFile ("Audio Song/audio/tone2.wav");      // a recording is a file of its own
+        dir.getChildFile ("Audio Song/audio/tone.wav").copyFileTo (second);
+        te::insertWaveClip (audioTrack, "again", second,
+                            { .time = { at, te::TimeDuration::fromSeconds (1.0) } }, te::DeleteExistingClips::no);
+        check (clips (song, 0).size() == 2, "a recorded take starts as a clip of its own");
+        keepAsTakes (audioTrack, before);
+        check (clips (song, 0).size() == 1 && (int) clips (song, 0)[0]["audio"]["takes"] == 2
+                 && (int) clips (song, 0)[0]["audio"]["take"] == 1, "a take recorded on top joins the old clip");
+        run (song, "setTake", "{\"clip\":" + audioClip + ",\"take\":0}");
+        check ((int) clips (song, 0)[0]["audio"]["take"] == 0, "flip back to the first take");
+        check (throws ([&] { run (song, "setTake", "{\"clip\":" + audioClip + ",\"take\":5}"); }), "no such take errors");
+    }
+
+    run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":5}");
+    check (near (clips (song, 0)[0]["audio"]["pitch"], 5), "a sound clip's pitch changes");
+    check (throws ([&] { run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":30}"); }), "pitch out of range errors");
+    run (song, "undo");
+    check (near (clips (song, 0)[0]["audio"]["pitch"], 0), "undo takes the pitch back");
     check (throws ([&] { run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":0,\"length\":4}"); }),
            "note clip on an audio track errors");
     check (throws ([&] { run (song, "moveClip", "{\"clip\":" + audioClip + ",\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0}"); }),
@@ -1053,11 +1076,6 @@ int main (int argc, char** argv)
     auto loudest = [] (const juce::AudioBuffer<float>& b) { return b.getMagnitude (0, b.getNumSamples()); };
     auto crossings = [] (const juce::AudioBuffer<float>& b)
     {
-    run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":5}");
-    check (near (clips (song, 0)[0]["audio"]["pitch"], 5), "a sound clip's pitch changes");
-    check (throws ([&] { run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":30}"); }), "pitch out of range errors");
-    run (song, "undo");
-    check (near (clips (song, 0)[0]["audio"]["pitch"], 0), "undo takes the pitch back");
         int count = 0;
 
         for (int i = 1; i < std::min (b.getNumSamples(), 8000); ++i)

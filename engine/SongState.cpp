@@ -75,6 +75,8 @@ namespace
                                               { "fadeIn", clip.edit.tempoSequence.toBeats (position.getStart() + clip.getFadeIn()).inBeats() - clip.edit.tempoSequence.toBeats (position.getStart()).inBeats() },
                                               { "fadeOut", clip.edit.tempoSequence.toBeats (position.getEnd()).inBeats() - clip.edit.tempoSequence.toBeats (position.getEnd() - clip.getFadeOut()).inBeats() },
                                               { "reversed", clip.getIsReversed() },
+                                              { "takes", numTakes (clip) },      // more than one when it was recorded over
+                                              { "take", currentTake (clip) },
                                               { "from", position.getOffset().inSeconds() / fileLength },
                                               { "to", (position.getOffset() + position.getLength()).inSeconds() / fileLength },
                                               { "error", error } }) } });

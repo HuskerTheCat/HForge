@@ -168,6 +168,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .handle { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: ew-resize; }
 .handle.left { left: 0; right: auto; z-index: 1; }
 .clip-copy { position: absolute; top: 1px; right: 10px; z-index: 1; display: none; width: 18px; height: 16px; padding: 0; align-items: center; justify-content: center; border-radius: 4px; background: #0003; color: #17130f; cursor: pointer; }
+.clip-take { position: absolute; top: 1px; right: 32px; z-index: 1; height: 16px; padding: 0 5px; border-radius: 4px; background: #0003; color: #17130f; font-size: 10px; font-weight: 700; cursor: pointer; }
+.clip-take:hover { background: #0006; color: #fff; }
 .clip-copy:hover { background: #0006; color: #fff; }
 .clip-copy .icon, .clip-copy svg { width: 13px; height: 13px; display: block; }
 .clip:hover .clip-copy, .clip.selected .clip-copy { display: flex; }

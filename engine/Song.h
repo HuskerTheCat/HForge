@@ -116,5 +116,15 @@ namespace hforge
         juce::Array<int> sounding;
         double previewStarted = 0;
         bool unsaved = false;
+        juce::String recordedTrack;                     // the track being recorded onto
+        std::set<juce::String> clipsBeforeTake;         // ids of the clips on it when recording started
     };
+
+    // A take recorded right on top of an older clip on the track (the ones in `before` are the older
+    // ones, by id) goes into that clip as another take and the new clip goes away, so you can flip
+    // between takes instead of the new one covering the old.
+    void keepAsTakes (te::AudioTrack&, const std::set<juce::String>& before);
+    int numTakes (te::WaveAudioClip&);          // 0 until a second take is recorded
+    int currentTake (te::WaveAudioClip&);
+    void selectTake (te::WaveAudioClip&, int take);
 }
