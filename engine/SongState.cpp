@@ -260,14 +260,6 @@ juce::var songState (const Song& song)
     juce::Array<juce::var> masterKnobList, masterLines;     // the song's volume can be drawn over time too
     automationState (masterKnobs (edit), masterKnobList, masterLines);
 
-    return object ({ { "name", song.name() },
-                     { "unsaved", song.hasUnsavedChanges() },
-                     { "saved", song.file() != juce::File() },     // has a file, so it can be renamed
-                     { "canUndo", edit.getUndoManager().canUndo() },
-                     { "canRedo", edit.getUndoManager().canRedo() },
-                     { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
-                     { "beatsPerBar", edit.tempoSequence.getTimeSig (0)->numerator.get() },
-                     { "masterVolume", edit.getMasterVolumePlugin()->getVolumeDb() },
     // every tempo and time signature, the first of each is the song's starting one
     juce::Array<juce::var> tempos, signatures;
     auto& sequence = edit.tempoSequence;
@@ -280,7 +272,16 @@ juce::var songState (const Song& song)
         signatures.add (object ({ { "beat", sequence.getTimeSig (i)->getStartBeat().inBeats() },
                                   { "numerator", sequence.getTimeSig (i)->numerator.get() } }));
 
+    return object ({ { "name", song.name() },
+                     { "unsaved", song.hasUnsavedChanges() },
+                     { "saved", song.file() != juce::File() },     // has a file, so it can be renamed
+                     { "canUndo", edit.getUndoManager().canUndo() },
+                     { "canRedo", edit.getUndoManager().canRedo() },
+                     { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
+                     { "beatsPerBar", edit.tempoSequence.getTimeSig (0)->numerator.get() },
+                     { "masterVolume", edit.getMasterVolumePlugin()->getVolumeDb() },
                      { "metronome", edit.clickTrackEnabled.get() },
+                     { "countIn", song.countInBars },
                      { "masterEffects", masterEffects },
                      { "masterAutomation", object ({ { "knobs", masterKnobList }, { "automation", masterLines } }) },
                      { "loopOn", edit.getTransport().looping.get() },
@@ -290,6 +291,7 @@ juce::var songState (const Song& song)
                      { "folders", folders },
                      { "instruments", sounds },
                      { "instrumentError", instrumentProblems() + sampleProblems() },
+                     { "loops", loopList },
                      { "tempos", tempos },
                      { "signatures", signatures },
                      { "effectTypes", effects },
@@ -299,8 +301,6 @@ juce::var songState (const Song& song)
 juce::var transportState (Song& song)
 {
     auto& edit = song.edit();
-                     { "metronome", edit.clickTrackEnabled.get() },
-                     { "countIn", song.countInBars },
     const auto time = edit.getTransport().getPosition();
 
     return object ({ { "playing", edit.getTransport().isPlaying() },
@@ -311,4 +311,3 @@ juce::var transportState (Song& song)
                      { "levels", song.levels().take (edit) } });
 }
 }
-                     { "loops", loopList },
