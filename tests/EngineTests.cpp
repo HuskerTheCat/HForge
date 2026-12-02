@@ -2,6 +2,7 @@
 #include "Automation.h"
 #include "HumNotes.h"
 #include "Instruments.h"
+#include "Loudness.h"
 #include "Loops.h"
 #include "PitchDetector.h"
 #include "Plugins.h"
@@ -804,7 +805,8 @@ int main (int argc, char** argv)
         run (song, "addEffect", R"({"track":"master","type":"reverb","index":0})");
         run (song, "addEffect", R"({"track":"master","type":"delay","index":1})");
         check (master().size() == 2 && master()[0]["name"] == "Reverb" && master()[1]["name"] == "Delay", "add master effects");
-        check (dynamic_cast<te::LevelMeterPlugin*> (song.edit().getMasterPluginList().getPlugins().getLast().get()) != nullptr,
+        const auto chain = song.edit().getMasterPluginList().getPlugins();
+        check (dynamic_cast<te::LevelMeterPlugin*> (chain[chain.size() - 2].get()) != nullptr,
                "master effects go before the master meter, so it hears them");
         check (difference (dry, render ("wet.wav")) > 0.01f, "master effects change the sound");
 
@@ -820,6 +822,23 @@ int main (int argc, char** argv)
         run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
         check (master().size() == 0 && difference (dry, render ("dry2.wav")) < 0.002f, "remove master effects");
         check (throws ([&] { run (song, "addEffect", R"({"track":"master","type":"reverb","index":3})"); }), "no master spot 3");
+    }
+
+    // loudness of a file: a 1 kHz tone at -23 dB in both ears is -23 LUFS, that's how the scale is set
+    {
+        juce::AudioBuffer<float> tone (2, 48000 * 3);
+        for (int i = 0; i < tone.getNumSamples(); ++i)
+            for (int c = 0; c < 2; ++c)
+                tone.setSample (c, i, juce::Decibels::decibelsToGain (-23.0f) * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / 48000.0));
+
+        const auto file = dir.getChildFile ("loudness-tone.wav");
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (new juce::FileOutputStream (file), 48000.0, 2, 24, {}, 0));
+        writer->writeFromAudioSampleBuffer (tone, 0, tone.getNumSamples());
+        writer.reset();
+
+        const auto heard = hforge::loudnessOf (file);
+        check (std::abs (heard.lufs + 23.0f) < 0.2f && std::abs (heard.peak + 23.0f) < 0.1f, "loudness reads a test tone right");
     }
 
     // our own effects

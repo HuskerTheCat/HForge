@@ -462,3 +462,5 @@ h4 { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
 /* slim dark scrollbars to match the rest */
 * { scrollbar-width: thin; scrollbar-color: #4a4a50 transparent; }
 
+
+#spectrum { align-self: flex-end; flex: none; margin: 8px; background: #1c1d1f; border-radius: 4px; }

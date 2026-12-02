@@ -24,6 +24,7 @@ private:
     void chooseFile (const juce::String& title, const juce::String& pattern, bool saving,
                      std::function<void (juce::File)>, const juce::String& suggestedName = {});
     void exportSong (const juce::File&, const juce::String& name, const juce::String& format);   // wav, flac or mp3
+    void reportLoudness (const juce::File&);
     void save (std::function<void()> then);
     void report (const std::function<void()>& action);   // runs it, shows any error
     void attempt (const std::function<void()>&);    // shows any error on screen

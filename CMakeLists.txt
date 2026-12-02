@@ -57,6 +57,7 @@ target_sources(hforge_engine INTERFACE
     engine/Loops.cpp
     engine/Samples.cpp
     engine/Levels.cpp
+    engine/Loudness.cpp
     engine/MicCalibration.cpp
     engine/Sends.cpp
     engine/PitchDetector.cpp

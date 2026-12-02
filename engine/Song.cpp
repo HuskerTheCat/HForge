@@ -34,6 +34,7 @@ std::unique_ptr<te::Engine> makeEngine (const juce::String& name, std::unique_pt
     auto engine = std::make_unique<te::Engine> (name, std::move (ui), std::make_unique<Behaviour>());
     engine->getPluginManager().createBuiltInType<SoundFontPlugin>();
     engine->getPluginManager().createBuiltInType<SynthPlugin>();
+    registerSpectrum (engine->getPluginManager());
     registerEffects (*engine);
     return engine;
 }

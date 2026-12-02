@@ -66,7 +66,7 @@ export interface SongState {
 }
 
 // how loud each track and the master got since the last update, in dB (-100 is silent, 0 is clipping)
-export interface Levels { master: number; tracks: { id: string; level: number }[] }
+export interface Levels { master: number; tracks: { id: string; level: number }[]; spectrum: number[] }     // spectrum: dB per band, low to high
 
 // recording is the id of the track being recorded, or empty
 export interface TransportState {

@@ -30,7 +30,29 @@ function draw(node: HTMLElement, dB: number, now: number) {
   node.classList.toggle('clip', now < (clipUntil.get(key) ?? 0));
 }
 
+// the master's sound from low to high, in the mixer
+export function spectrum() {
+  return el('canvas', { id: 'spectrum', width: 288, height: 120, title: 'Spectrum of the whole song, low on the left, high on the right' });
+}
+
+const bars: number[] = [];
+
+function drawSpectrum(bands: number[]) {
+  const canvas = document.getElementById('spectrum') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const pen = canvas.getContext('2d')!;
+  const wide = canvas.width / bands.length;
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  pen.fillStyle = '#ff8a1f';
+  bands.forEach((dB, i) => {
+    const tall = Math.max(0, Math.min(1, (dB + 72) / 72)) * canvas.height;
+    bars[i] = Math.max(tall, (bars[i] ?? 0) - 4);       // eases down like the meters
+    pen.fillRect(i * wide, canvas.height - bars[i], wide - 1, bars[i]);
+  });
+}
+
 export function drawMeters(levels: Levels) {
+  drawSpectrum(levels.spectrum);
   const now = performance.now();
   const dB = new Map(levels.tracks.map(t => [t.id, t.level]));
   dB.set('master', levels.master);

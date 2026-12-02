@@ -1,4 +1,5 @@
 #include "MainView.h"
+#include "Loudness.h"
 #include "Commands.h"
 #include "Instruments.h"
 #include "Loops.h"
@@ -80,6 +81,21 @@ void MainView::askToRecover()
         if (result == 1)      attempt ([this] { recover(); });
         else if (result == 2) recoveryFile().deleteFile();
     });
+}
+
+// after an export: how loud the file came out
+void MainView::reportLoudness (const juce::File& file)
+{
+    const auto heard = hforge::loudnessOf (file);
+
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withTitle ("Exported " + file.getFileName())
+                                      .withMessage ("Loudness: " + juce::String (heard.lufs, 1) + " LUFS (streaming sites aim for about -14)\n"
+                                                    "Peak: " + juce::String (heard.peak, 1) + " dB"
+                                                    + (heard.peak >= -0.1f ? "\nIt hits the top, a Limiter on the master would stop that." : ""))
+                                      .withButton ("OK", 0)
+                                      .withAssociatedComponent (this),
+                                  nullptr);
 }
 
 Browser::Options MainView::browserOptions()
@@ -378,15 +394,24 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         options.loopOnly = (bool) args.getProperty ("loopOnly", options.loopOnly);
 
         if (command == "exportWav")
-            return chooseFile ("Export WAV", "*.wav", true,
-                               [this, options] (juce::File f) { song.exportWav (f.withFileExtension ("wav"), options); });
+            return chooseFile ("Export WAV", "*.wav", true, [this, options] (juce::File f)
+            {
+                song.exportWav (f.withFileExtension ("wav"), options);
+                reportLoudness (f.withFileExtension ("wav"));
+            });
 
         if (command == "exportFlac")
-            return chooseFile ("Export FLAC", "*.flac", true,
-                               [this, options] (juce::File f) { song.exportFlac (f.withFileExtension ("flac"), options); });
+            return chooseFile ("Export FLAC", "*.flac", true, [this, options] (juce::File f)
+            {
+                song.exportFlac (f.withFileExtension ("flac"), options);
+                reportLoudness (f.withFileExtension ("flac"));
+            });
 
-        return chooseFile ("Export MP3", "*.mp3", true,
-                           [this, options] (juce::File f) { song.exportMp3 (f.withFileExtension ("mp3"), options); });
+        return chooseFile ("Export MP3", "*.mp3", true, [this, options] (juce::File f)
+        {
+            song.exportMp3 (f.withFileExtension ("mp3"), options);
+            reportLoudness (f.withFileExtension ("mp3"));
+        });
     }
 
     if (command == "exportMidi")

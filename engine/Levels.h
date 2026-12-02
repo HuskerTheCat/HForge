@@ -3,8 +3,11 @@
 
 namespace hforge
 {
-    // The master gets a level meter too, since the engine only puts them on tracks.
+    // The master gets a level meter too, since the engine only puts them on tracks, and behind it
+    // a tap that keeps the last bit of sound for the spectrum view.
     void addMasterMeter (te::Edit&);
+
+    void registerSpectrum (te::PluginManager&);
 
     // Listens to the level meters on every track and on the master, so the screen can draw them.
     class Levels

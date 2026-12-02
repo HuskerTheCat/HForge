@@ -2,7 +2,7 @@
 import { send } from './bridge';
 import { el, iconButton, knob } from './dom';
 import { icon } from './icons';
-import { meter } from './meters';
+import { meter, spectrum } from './meters';
 import { panText, volumeSlider } from './trackHeader';
 import type { Track } from './types';
 import { redraw, view } from './view';
@@ -54,5 +54,5 @@ export function mixer() {
     el('span', { className: 'strip-name', textContent: 'Master' }),
     ...levels('master', song.masterVolume, 'Master volume', masterVolume => send('setSong', { masterVolume })));
 
-  return el('div', { id: 'mixer' }, ...song.tracks.map(trackStrip), master);
+  return el('div', { id: 'mixer' }, ...song.tracks.map(trackStrip), master, spectrum());
 }
