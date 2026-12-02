@@ -68,6 +68,7 @@ target_sources(hforge_engine INTERFACE
     engine/SynthPlugin.cpp
     engine/MidiTools.cpp
     engine/Effects.cpp
+    engine/Fx.cpp
     engine/Plugins.cpp
     engine/Automation.cpp
     engine/TsfImplementation.cpp)

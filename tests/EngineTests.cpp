@@ -727,7 +727,7 @@ int main (int argc, char** argv)
     };
     const auto dry = render ("dry.wav");
     check (difference (dry, render ("dry2.wav")) < 0.001f, "rendering twice sounds the same");
-    check (songState (song)["effectTypes"].size() == 44, "all the built in effects to pick from");
+    check (songState (song)["effectTypes"].size() == 50, "all the built in effects to pick from");
 
     for (int i = 0; i < songState (song)["effectTypes"].size(); ++i)
     {
@@ -744,7 +744,7 @@ int main (int argc, char** argv)
         const auto changed = difference (dry, render ("fx.wav"));
         std::cout << "      " << effects()[0]["name"].toString() << " changes the sound by " << changed << std::endl;
         // one organ note has no esses and is already mono, so those two only get loaded
-        if (effects()[0]["name"] != "De-esser" && effects()[0]["name"] != "Widener")
+        if (effects()[0]["name"] != "De-esser" && effects()[0]["name"] != "Widener" && effects()[0]["name"] != "Vocal tune")    // and it is in tune
             check (changed > 0.01f, "effect changes the sound");
 
         run (song, "setEffect", "{\"effect\":" + fx + ",\"enabled\":false}");
@@ -820,6 +820,30 @@ int main (int argc, char** argv)
         run (song, "removeEffect", "{\"effect\":" + q (master()[0]["id"]) + "}");
         check (master().size() == 0 && difference (dry, render ("dry2.wav")) < 0.002f, "remove master effects");
         check (throws ([&] { run (song, "addEffect", R"({"track":"master","type":"reverb","index":3})"); }), "no master spot 3");
+    }
+
+    // our own effects
+    {
+        // the arpeggiator stays in front of the instrument, whatever gets added or moved around it
+        auto order = [&] { juce::StringArray n; for (int i = 0; i < effects().size(); ++i) n.add (effects()[i]["name"].toString()); return n.joinIntoString (","); };
+        const auto was = order();
+        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"hforgeArp\",\"index\":0}");
+        run (song, "addEffect", "{\"track\":" + t + ",\"type\":\"hforgeLimiter\",\"index\":0}");
+        check (order().startsWith ("Arpeggiator,") && render ("arp.wav").getMagnitude (0, 20000) > 0.01f, "the arpeggiator stays first and the track still plays");
+        run (song, "setTrack", "{\"track\":" + t + ",\"instrument\":\"synth:basic\"}");
+        check (order().startsWith ("Arpeggiator,") && render ("arpsynth.wav").getMagnitude (0, 20000) > 0.01f, "and after changing the instrument");
+        check (throws ([&] { run (song, "addEffect", R"({"track":"master","type":"hforgeArp","index":0})"); }), "no arpeggiator on the master");
+        run (song, "undo");
+        run (song, "undo");
+        run (song, "undo");
+        check (order() == was, "undo takes them off again");
+
+        run (song, "addEffect", R"({"track":"master","type":"hforgeLimiter","index":0})");
+        const auto lim = q (songState (song)["masterEffects"][0]["id"]);
+        set (lim, "push", 24.0);
+        set (lim, "ceiling", -6.0);
+        check (render ("limited.wav").getMagnitude (0, 20000) <= juce::Decibels::decibelsToGain (-6.0f) + 0.001f, "nothing gets past the limiter's ceiling");
+        run (song, "removeEffect", "{\"effect\":" + lim + "}");
     }
 
     // a saved set of effects goes on the end of the chain with its settings
@@ -944,7 +968,7 @@ int main (int argc, char** argv)
     const auto synthId = pluginId (knownPlugins (*engine, true)[0]);
     const auto gainId = pluginId (knownPlugins (*engine, false)[0]);
     check (songState (song)["instruments"].size() == (int) (instruments().size() + samples().size()) + 2
-             && songState (song)["effectTypes"].size() == 45, "plugins show up in the lists");
+             && songState (song)["effectTypes"].size() == 51, "plugins show up in the lists");
 
     {
         // a plugin that crashes while loading must not take the scan down: it's skipped, and skipped again next time

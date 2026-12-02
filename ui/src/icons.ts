@@ -29,6 +29,12 @@ const PATHS = {
 
 // One per built in effect, by the name the effects library shows
 const EFFECT_PATHS: Record<string, string> = {
+  'Arpeggiator': '<path d="M4 19h4v-4h4v-4h4V7h4"/>',
+  'Limiter': '<path d="M3 6h18M5 20v-8M10 20V9M15 20v-6M20 20V9"/>',
+  'Pitch shifter': '<path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/>',
+  'Vocal tune': '<circle cx="12" cy="8" r="4"/><path d="M5 20c1-6 13-6 14 0"/>',
+  'Vocoder': '<path d="M4 10v4M8 6v12M12 3v18M16 6v12M20 10v4"/>',
+  'Hall reverb': '<path d="M3 20V10a9 9 0 0 1 18 0v10M8 20v-8a4 4 0 0 1 8 0v8"/>',
   'Reverb': '<circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="10"/>',
   'Delay': '<path d="M4 5v14M9 7v10M14 9v6M19 11v2"/>',
   'EQ': '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="15" r="2"/>',

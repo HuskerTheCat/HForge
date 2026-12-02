@@ -1,4 +1,5 @@
 #include "Effects.h"
+#include "Fx.h"
 #include "Plugins.h"
 
 namespace hforge
@@ -29,6 +30,7 @@ void registerEffects (te::Engine& engine)
                   te::AirWindowsBassDrive, te::AirWindowsBite, te::AirWindowsLoud, te::AirWindowsDrumSlam,
                   te::AirWindowsHolt, te::AirWindowsCapacitor, te::AirWindowsToneSlant, te::AirWindowsEnsemble,
                   te::AirWindowsPodcast, te::AirWindowsPyewacket> (engine.getPluginManager());
+    registerOwnEffects (engine.getPluginManager());
 }
 
 const std::vector<EffectType>& effectTypes()
@@ -206,6 +208,42 @@ const std::vector<EffectType>& effectTypes()
 
         { te::AirWindowsBite::xmlTypeName, "Bite", "Distortion and tape", {
             knob ("bite", "Bite", 0.5f), knob ("outputlevel", "Output", 1.0f) } },
+
+        // HForge's own, see Fx.cpp
+        { fx::arp, "Arpeggiator", "Notes", {
+            { "speed",   "Speed",       0.0f, 3.0f, 1.0f, "speed" },
+            { "pattern", "Pattern",     0.0f, 3.0f, 0.0f, "pattern" },
+            { "octaves", "Octaves",     1.0f, 3.0f, 1.0f, "count" },
+            { "gate",    "Note length", 0.1f, 1.0f, 0.6f, "percent" } } },
+
+        { fx::limiter, "Limiter", "Dynamics", {
+            { "push",    "Push",    0.0f, 24.0f, 6.0f, "db" },
+            { "ceiling", "Ceiling", -12.0f, 0.0f, -1.0f, "db" },
+            { "release", "Release", 10.0f, 500.0f, 100.0f, "ms" } } },
+
+        { fx::pitch, "Pitch shifter", "Pitch and voice", {
+            { "semitones", "Semitones", -12.0f, 12.0f, 12.0f, "semi" },
+            { "cents",     "Fine",      -50.0f, 50.0f, 0.0f, "" },
+            { "mix",       "Mix",       0.0f, 1.0f, 1.0f, "percent" } } },
+
+        { fx::tune, "Vocal tune", "Pitch and voice", {
+            { "key",    "Key",    0.0f, 11.0f, 0.0f, "key" },
+            { "scale",  "Scale",  0.0f, 2.0f, 1.0f, "scale" },
+            { "amount", "Amount", 0.0f, 1.0f, 0.7f, "percent" },
+            { "speed",  "Glide",  5.0f, 400.0f, 80.0f, "ms" } } },
+
+        { fx::vocoder, "Vocoder", "Pitch and voice", {
+            { "note",   "Note",   24.0f, 60.0f, 45.0f, "note" },
+            { "chord",  "Chord",  0.0f, 2.0f, 1.0f, "chord" },
+            { "breath", "Breath", 0.0f, 1.0f, 0.3f, "percent" },
+            { "mix",    "Mix",    0.0f, 1.0f, 1.0f, "percent" } } },
+
+        { fx::hall, "Hall reverb", "Reverb", {
+            { "size",   "Size",       0.0f, 1.0f, 0.6f, "percent" },
+            { "tail",   "Tail",       0.3f, 10.0f, 2.5f, "s" },
+            { "damp",   "Damping",    0.0f, 1.0f, 0.4f, "percent" },
+            { "gap",    "Gap before", 0.0f, 100.0f, 20.0f, "ms" },
+            { "mix",    "Mix",        0.0f, 1.0f, 0.3f, "percent" } } },
     };
 
     return types;
@@ -349,10 +387,33 @@ static te::Plugin& effectAt (Chain chain, int index, te::Plugin* skip)
     return index < effects.size() ? *effects[index] : chain.volume;
 }
 
+// where the instrument is, -1 on a chain without one (audio tracks, the master)
+static int instrumentSpot (te::PluginList& list)
+{
+    for (int i = 0; i < list.size(); ++i)
+        if (instrumentOf (*list[i]).isNotEmpty())
+            return i;
+
+    return -1;
+}
+
 // index is the spot in the chain, 0 is first
 static te::Plugin& addTo (te::Edit& edit, Chain chain, const juce::String& type, int index)
 {
-    const int spot = chain.list.indexOf (&effectAt (chain, index, nullptr));
+    int spot = chain.list.indexOf (&effectAt (chain, index, nullptr));
+    const int instrument = instrumentSpot (chain.list);
+
+    if (type == fx::arp)
+    {
+        if (instrument < 0)
+            throw std::runtime_error ("The arpeggiator goes on a track with an instrument");
+
+        spot = 0;
+    }
+    else
+    {
+        spot = std::max (spot, instrument + 1);
+    }
 
     if (isPluginId (type))
     {
@@ -415,8 +476,16 @@ void addPreset (te::Edit& edit, te::AudioTrack* track, const juce::var& effects)
 // index is where it ends up in the chain, 0 is first
 void moveEffect (te::Plugin& effect, int index)
 {
+    if (isNoteEffect (effect))
+        throw std::runtime_error ("The arpeggiator always comes first");
+
     auto track = dynamic_cast<te::AudioTrack*> (effect.getOwnerTrack());
     auto chain = track != nullptr ? chainOf (*track) : masterChain (effect.edit);
+
+    if (index == 0)
+        for (auto plugin : chain.list)
+            if (isNoteEffect (*plugin))
+                index = 1;
 
     auto& before = effectAt (chain, index, &effect);
     auto parent = effect.state.getParent();

@@ -4,6 +4,7 @@
 #include "Samples.h"
 #include "SoundFontPlugin.h"
 #include "SynthPlugin.h"
+#include "Fx.h"
 
 namespace hforge
 {
@@ -190,11 +191,16 @@ void addInstrument (te::AudioTrack& track, const juce::String& id)
 {
     auto& edit = track.edit;
 
+    // behind the arpeggiator, so it still feeds the new sound
+    int first = 0;
+    while (first < track.pluginList.size() && isNoteEffect (*track.pluginList[first]))
+        ++first;
+
     if (isPluginId (id))
     {
         auto plugin = createPlugin (edit, id);
         plugin->state.setProperty (instrumentProperty, id, &edit.getUndoManager());
-        track.pluginList.insertPlugin (plugin, 0, nullptr);
+        track.pluginList.insertPlugin (plugin, first, nullptr);
         return;
     }
 
@@ -205,7 +211,7 @@ void addInstrument (te::AudioTrack& track, const juce::String& id)
         if (synth == nullptr)
             fail ("Couldn't make the synth");
 
-        track.pluginList.insertPlugin (synth, 0, nullptr);
+        track.pluginList.insertPlugin (synth, first, nullptr);
         return;
     }
 
@@ -218,7 +224,7 @@ void addInstrument (te::AudioTrack& track, const juce::String& id)
     if (synth == nullptr)
         fail ("Couldn't make the instrument");
 
-    track.pluginList.insertPlugin (synth, 0, nullptr);
+    track.pluginList.insertPlugin (synth, first, nullptr);
     dynamic_cast<SoundFontPlugin&> (*synth).setInstrument (id);
 }
 

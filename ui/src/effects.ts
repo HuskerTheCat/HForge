@@ -5,6 +5,7 @@ import { button, el, iconButton, slider } from './dom';
 import { presetBar } from './effectPresets';
 import { isFavorite, star } from './favorites';
 import { effectIcon, icon } from './icons';
+import { NAMES, noteName } from './theory';
 import type { Effect, EffectSetting } from './types';
 import { redraw, selectedTrack, view } from './view';
 
@@ -14,6 +15,15 @@ function readable(v: number, format: string) {
   if (format === 'db') return `${v.toFixed(1)} dB`;
   if (format === 'hz') return v < 100 ? `${v.toFixed(2)} Hz` : `${Math.round(v)} Hz`;
   if (format === 'gain') return `${(20 * Math.log10(v)).toFixed(1)} dB`;
+  if (format === 'semi') return `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}`;
+  if (format === 's') return `${v.toFixed(1)} s`;
+  if (format === 'count') return String(Math.round(v));
+  if (format === 'key') return NAMES[Math.round(v)];
+  if (format === 'note') return noteName(Math.round(v));
+  if (format === 'scale') return ['Any note', 'Major', 'Minor'][Math.round(v)];
+  if (format === 'chord') return ['One note', 'Major', 'Minor'][Math.round(v)];
+  if (format === 'speed') return ['1/4', '1/8', '1/16', '1/32'][Math.round(v)];
+  if (format === 'pattern') return ['Up', 'Down', 'Up and down', 'Random'][Math.round(v)];
   if (format === 'ratio') return `${(1 / v).toFixed(1)} : 1`;
   return v.toFixed(1);
 }
@@ -101,6 +111,12 @@ function chainRow(track: { id: string; effects: Effect[] }) {
 
 // one line on what each built in effect does, shown in the library
 const BLURBS: Record<string, string> = {
+  'Arpeggiator': 'Plays held notes one at a time, in time.',
+  'Limiter': 'Louder, without ever clipping.',
+  'Pitch shifter': 'Moves the sound up or down.',
+  'Vocal tune': 'Gently pulls singing onto the notes of a key.',
+  'Vocoder': 'Your voice playing a synth chord.',
+  'Hall reverb': 'Thick, smooth and long.',
   'Reverb': 'Real spaces, tight room to big hall.',
   'Big reverb': 'Huge, lush spaces.',
   'Small room': 'Tight rooms, from closet to hall.',
