@@ -65,6 +65,7 @@ target_sources(hforge_engine INTERFACE
     engine/SongState.cpp
     engine/Instruments.cpp
     engine/SoundFontPlugin.cpp
+    engine/SynthPlugin.cpp
     engine/MidiTools.cpp
     engine/Effects.cpp
     engine/Plugins.cpp

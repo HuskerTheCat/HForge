@@ -8,6 +8,7 @@
 #include "Plugins.h"
 #include "SongState.h"
 #include "SoundFontPlugin.h"
+#include "SynthPlugin.h"
 
 namespace hforge
 {
@@ -361,18 +362,30 @@ namespace
         }
     }
 
-    // the knobs on a track's instrument: attack, release (seconds added) and brightness (0 to 1)
+    // the knobs on a track's instrument. A .sf2 sound has attack and release (seconds added) and brightness (0 to 1),
+    // the synth has its own list (see SynthPlugin.cpp)
     void setSound (Song& song, const juce::var& a)
     {
         auto& track = findTrack (song, a);
-        auto synth = dynamic_cast<SoundFontPlugin*> (instrumentPlugin (track));
+        auto plugin = instrumentPlugin (track);
 
-        if (synth == nullptr)
+        if (auto synth = dynamic_cast<SynthPlugin*> (plugin))
+        {
+            for (auto& knob : a.getDynamicObject()->getProperties())
+                if (knob.name.toString() != "track")
+                    synth->setKnob (knob.name.toString(), (float) knob.value);
+
+            return;
+        }
+
+        auto font = dynamic_cast<SoundFontPlugin*> (plugin);
+
+        if (font == nullptr)
             fail ("This track's instrument has no sound knobs");
 
-        if (a.hasProperty ("attack"))      synth->setAttack ((float) num (a, "attack"));
-        if (a.hasProperty ("release"))     synth->setRelease ((float) num (a, "release"));
-        if (a.hasProperty ("brightness"))  synth->setBrightness ((float) num (a, "brightness"));
+        if (a.hasProperty ("attack"))      font->setAttack ((float) num (a, "attack"));
+        if (a.hasProperty ("release"))     font->setRelease ((float) num (a, "release"));
+        if (a.hasProperty ("brightness"))  font->setBrightness ((float) num (a, "brightness"));
     }
 
     void setSend (Song& song, const juce::var& a)

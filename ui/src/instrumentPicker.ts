@@ -15,6 +15,17 @@ const FAMILIES = ['Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Str
 const CATEGORIES = ['Favorites', 'Piano', 'Mallets', 'Organ', 'Guitar', 'Bass', 'Strings', 'Brass', 'Woodwind', 'Synth',
   'World', 'Drums', 'Sound effects', 'More variations', 'My samples', 'VST3 plugins'];
 
+// the sound knobs an instrument can have, in the order they show: name, label, the top of the slider, what it does
+const KNOBS: [string, string, number, string][] = [
+  ['attack', 'Attack', 2, 'How slowly each note fades in (seconds)'],
+  ['decay', 'Decay', 4, 'How long it takes to settle down to the sustain level (seconds)'],
+  ['sustain', 'Sustain', 1, 'How loud it stays while you hold the note'],
+  ['release', 'Release', 4, 'How slowly the sound fades out after the note ends (seconds)'],
+  ['brightness', 'Brightness', 1, 'All the way right is open, left is duller'],
+  ['resonance', 'Resonance', 1, 'Makes the sound ring around the brightness setting'],
+];
+const WAVES = ['Sine', 'Saw', 'Square', 'Triangle'];
+
 // single instrument files don't follow the General MIDI order, so say what they are
 const FONT_CATEGORY: Record<string, string> = {
   'SpanishClassicalGuitar-20190618.sf2': 'Guitar',
@@ -24,6 +35,7 @@ const FONT_CATEGORY: Record<string, string> = {
 function family(i: Instrument) {
   if (i.font === 'VST3') return 'VST3 plugins';
   if (i.font === 'Samples') return 'My samples';
+  if (i.font === 'Built-in') return 'Synth';
   if (i.font in FONT_CATEGORY) return FONT_CATEGORY[i.font];
   return i.bank === 128 ? 'Drums' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
 }
@@ -33,7 +45,7 @@ export function instrumentPicker() {
   if (!track) return el('p', { textContent: 'Pick a track first.' });
 
   // only say which .sf2 a sound is from when there's more than one
-  const fonts = new Set(view.song.instruments.filter(i => i.font !== 'VST3' && i.font !== 'Samples').map(i => i.font));
+  const fonts = new Set(view.song.instruments.filter(i => i.font !== 'VST3' && i.font !== 'Samples' && i.font !== 'Built-in').map(i => i.font));
   const fontTag = (i: Instrument) =>
     fonts.size > 1 && fonts.has(i.font) ? el('small', { textContent: i.font.replace(/\.sf2$/i, '') }) : '';
 
@@ -83,19 +95,24 @@ export function instrumentPicker() {
   search.oninput = () => { view.search = search.value; filter(); };
   filter();
 
-  // shape the sound: slower fade in, longer fade out, duller. Plays a chord so you hear it.
-  const shape = (label: string, name: 'attack' | 'release' | 'brightness', max: number, tip: string) =>
-    el('label', { className: 'shape' }, label,
-      slider(0, max, 0.01, track.sound![name], tip, v => {
-        send('setSound', { track: track.id, [name]: v });
-        preview(track.id, [60, 64, 67]);
-      }));
+  // shape the sound with whichever knobs the instrument has. Each change plays a chord so you hear it.
+  const sound = track.sound;
+  const change = (name: string, value: number) => {
+    send('setSound', { track: track.id, [name]: value });
+    preview(track.id, [60, 64, 67]);
+  };
+  const waves = sound && 'wave' in sound
+    ? [el('label', { className: 'shape' }, 'Wave',
+        el('select', { onchange: (e: Event) => change('wave', Number((e.target as HTMLSelectElement).value)) },
+          ...WAVES.map((name, i) => el('option', { value: String(i), textContent: name, selected: sound.wave === i }))))]
+    : [];
+  const knobs = sound
+    ? KNOBS.filter(([name]) => name in sound).map(([name, label, max, tip]) =>
+        el('label', { className: 'shape' }, label, slider(0, max, 0.01, sound[name], tip, v => change(name, v))))
+    : [];
 
   picker.append(
-    ...(track.sound ? [el('div', { className: 'row' },
-      shape('Attack', 'attack', 2, 'Seconds added to the fade in of every note'),
-      shape('Release', 'release', 4, 'Seconds added to the fade out after a note ends'),
-      shape('Brightness', 'brightness', 1, 'All the way right is the sound as it is, left is duller'))] : []),
+    ...(sound ? [el('div', { className: 'row' }, ...waves, ...knobs)] : []),
     el('div', { className: 'row' },
       el('small', { textContent: `Play with your keyboard: A to ; (Z and X change octave, now ${octaveLabel()})` }),
       search,

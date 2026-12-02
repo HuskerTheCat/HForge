@@ -531,6 +531,45 @@ int main (int argc, char** argv)
         check (near (tracks (song)[0]["sound"]["release"], 3), "release is saved");
     }
 
+    // the built-in synth: it plays, the knobs change it, and it swaps with a .sf2 sound
+    {
+        song.createNew();
+        run (song, "addTrack", "{\"instrument\":\"synth:basic\"}");
+        const auto tr = q (tracks (song)[0]["id"]);
+        check (tracks (song)[0]["instrument"] == "synth:basic" && tracks (song)[0]["name"] == "Basic synth"
+                 && ! (bool) tracks (song)[0]["audio"], "synth track");
+        run (song, "addClip", "{\"track\":" + tr + ",\"start\":0,\"length\":4}");
+        run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+               + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":2,\"velocity\":110}]}");
+        auto loud = [&]
+        {
+            const auto out = dir.getChildFile ("synth.wav");
+            song.exportWav (out);
+            return peak (out);
+        };
+
+        const auto saw = loud();
+        check (saw > 0.02f && saw < 1.0f, "synth is audible and not clipping");
+        check (near (tracks (song)[0]["sound"]["wave"], 1) && near (tracks (song)[0]["sound"]["sustain"], 0.7),
+               "synth knobs start at their defaults");
+        run (song, "setSound", "{\"track\":" + tr + ",\"wave\":0,\"brightness\":0}");
+        check (near (tracks (song)[0]["sound"]["wave"], 0) && loud() < saw * 0.5f, "a dull sine is quieter than the saw");
+        run (song, "setSound", "{\"track\":" + tr + ",\"attack\":2,\"brightness\":1}");
+        check (loud() < saw * 0.7f, "a slow attack is quieter on a short note");
+        check (throws ([&] { run (song, "setSound", "{\"track\":" + tr + ",\"cowbell\":1}"); }), "an unknown knob errors");
+
+        song.saveAs (dir.getChildFile ("Synth Song.hforge"));
+        song.open (dir.getChildFile ("Synth Song/Synth Song.hforge"));
+        check (near (tracks (song)[0]["sound"]["attack"], 2) && tracks (song)[0]["instrument"] == "synth:basic",
+               "synth knobs survive reopening");
+
+        run (song, "setTrack", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"instrument\":\"" + organ + "\"}");
+        check (tracks (song)[0]["instrument"] == organ && tracks (song)[0]["sound"].hasProperty ("brightness")
+                 && ! tracks (song)[0]["sound"].hasProperty ("wave"), "swap the synth for a SoundFont");
+        run (song, "undo");
+        check (tracks (song)[0]["instrument"] == "synth:basic", "undo brings the synth back");
+    }
+
     // chords go into one growing clip
     song.createNew();
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
@@ -842,7 +881,7 @@ int main (int argc, char** argv)
     check (knownPlugins (*engine, true).size() == 1 && knownPlugins (*engine, false).size() == 1, "one synth and one effect found");
     const auto synthId = pluginId (knownPlugins (*engine, true)[0]);
     const auto gainId = pluginId (knownPlugins (*engine, false)[0]);
-    check (songState (song)["instruments"].size() == (int) (instruments().size() + samples().size()) + 1
+    check (songState (song)["instruments"].size() == (int) (instruments().size() + samples().size()) + 2
              && songState (song)["effectTypes"].size() == 45, "plugins show up in the lists");
 
     {
@@ -1070,6 +1109,11 @@ int main (int argc, char** argv)
     check (throws ([&] { run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":30}"); }), "pitch out of range errors");
     run (song, "undo");
     check (near (clips (song, 0)[0]["audio"]["pitch"], 0), "undo takes the pitch back");
+
+    // a plain tone has no beat to follow
+    check (throws ([&] { run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"followTempo\":true}"); }),
+           "following the tempo of a sound with no beat errors");
+    check (! (bool) clips (song, 0)[0]["audio"]["followTempo"], "and the clip stays as it was");
 
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
     run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"

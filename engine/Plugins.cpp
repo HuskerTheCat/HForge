@@ -3,6 +3,7 @@
 #include "Instruments.h"
 #include "Samples.h"
 #include "SoundFontPlugin.h"
+#include "SynthPlugin.h"
 
 namespace hforge
 {
@@ -140,6 +141,9 @@ juce::String instrumentOf (te::Plugin& plugin)
     if (auto synth = dynamic_cast<SoundFontPlugin*> (&plugin))
         return synth->instrumentId();
 
+    if (dynamic_cast<SynthPlugin*> (&plugin))
+        return synthId;
+
     return plugin.state[instrumentProperty].toString();
 }
 
@@ -154,6 +158,9 @@ te::Plugin* instrumentPlugin (te::AudioTrack& track)
 
 juce::String instrumentName (te::Engine& engine, const juce::String& id)
 {
+    if (isSynthId (id))
+        return "Basic synth";
+
     if (isPluginId (id))
     {
         for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
@@ -191,6 +198,17 @@ void addInstrument (te::AudioTrack& track, const juce::String& id)
         return;
     }
 
+    if (isSynthId (id))
+    {
+        auto synth = edit.getPluginCache().createNewPlugin (SynthPlugin::xmlTypeName, {});
+
+        if (synth == nullptr)
+            fail ("Couldn't make the synth");
+
+        track.pluginList.insertPlugin (synth, 0, nullptr);
+        return;
+    }
+
     if (isSampleId (id))
         return addSampler (track, findSample (id));
 
@@ -219,7 +237,7 @@ void changeInstrument (te::AudioTrack& track, const juce::String& id)
     const auto oldName = instrumentName (track.edit.engine, oldId);
 
     // swapping one .sf2 sound for another keeps the same player
-    if (auto synth = dynamic_cast<SoundFontPlugin*> (old); synth != nullptr && ! isPluginId (id) && ! isSampleId (id))
+    if (auto synth = dynamic_cast<SoundFontPlugin*> (old); synth != nullptr && ! isPluginId (id) && ! isSampleId (id) && ! isSynthId (id))
     {
         synth->setInstrument (id);
     }

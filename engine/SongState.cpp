@@ -8,6 +8,7 @@
 #include "Sends.h"
 #include "Samples.h"
 #include "SoundFontPlugin.h"
+#include "SynthPlugin.h"
 
 namespace hforge
 {
@@ -168,6 +169,8 @@ namespace
         if (auto font = dynamic_cast<SoundFontPlugin*> (synth))
             sound = object ({ { "attack", font->attack() }, { "release", font->release() },
                               { "brightness", font->brightness() } });
+        else if (auto basic = dynamic_cast<SynthPlugin*> (synth))
+            sound = basic->knobs();
 
 
         juce::Array<juce::var> sends;      // how much goes to each bus
@@ -231,6 +234,9 @@ juce::var songState (const Song& song)
     for (auto& i : instruments())
         sounds.add (object ({ { "id", i.id }, { "name", i.name }, { "font", i.font },
                               { "bank", i.bank }, { "number", i.number } }));
+
+    sounds.add (object ({ { "id", synthId }, { "name", "Basic synth" }, { "font", "Built-in" },
+                          { "bank", 0 }, { "number", -1 } }));
 
     for (auto& s : samples())
         sounds.add (object ({ { "id", s.id }, { "name", s.name }, { "font", "Samples" },
