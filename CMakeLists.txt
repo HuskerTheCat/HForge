@@ -138,12 +138,18 @@ endfunction()
 test_plugin(HForgeTestSynth Tsyn TRUE)
 test_plugin(HForgeTestGain Tgan FALSE)
 
+# a "plugin" that crashes when it loads, in a folder of its own laid out like a real .vst3
+add_library(HForgeCrashPlugin MODULE tests/CrashPlugin.cpp)
+set_target_properties(HForgeCrashPlugin PROPERTIES PREFIX "" SUFFIX ".vst3"
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/crash-plugin/HForgeCrashPlugin.vst3/Contents/x86_64-win/$<0:>)
+
 juce_add_console_app(HForgeTests)
 target_sources(HForgeTests PRIVATE tests/EngineTests.cpp)
 target_compile_definitions(HForgeTests PRIVATE JUCE_WEB_BROWSER=0
     TEST_SYNTH_FILE="$<TARGET_FILE:HForgeTestSynth_VST3>"
-    TEST_GAIN_FILE="$<TARGET_FILE:HForgeTestGain_VST3>")
-add_dependencies(HForgeTests HForgeTestSynth_VST3 HForgeTestGain_VST3)
+    TEST_GAIN_FILE="$<TARGET_FILE:HForgeTestGain_VST3>"
+    CRASH_PLUGIN_FILE="$<TARGET_FILE:HForgeCrashPlugin>")
+add_dependencies(HForgeTests HForgeTestSynth_VST3 HForgeTestGain_VST3 HForgeCrashPlugin)
 target_link_libraries(HForgeTests PRIVATE hforge_engine)
 
 enable_testing()

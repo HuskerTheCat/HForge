@@ -817,6 +817,28 @@ int main (int argc, char** argv)
         run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":0.3},{\"beat\":4,\"value\":1}]}");
         const auto bent = tracks (song)[0]["automation"][0]["points"];
         check (near (bent[0]["curve"], 0.3) && near (bent[1]["curve"], 0), "a bend on a line is kept");
+    {
+        // a plugin that crashes while loading must not take the scan down: it's skipped, and skipped again next time
+        juce::FileSearchPath crashFolder;
+        crashFolder.add (juce::File (CRASH_PLUGIN_FILE).getParentDirectory().getParentDirectory().getParentDirectory().getParentDirectory());
+        known.clearBlacklistedFiles();
+        check (engine->getPluginManager().usesSeparateProcessForScanning(), "scans are set to run in another process");
+
+        auto skippedCrashPlugin = [&]
+        {
+            for (auto& file : scanPlugins (*engine, crashFolder))
+                if (file.containsIgnoreCase ("HForgeCrashPlugin"))
+                    return true;
+
+            return false;
+        };
+
+        check (skippedCrashPlugin(), "a plugin that crashes is skipped");
+        check (known.getBlacklistedFiles().size() == 1, "and remembered");
+        check (skippedCrashPlugin(), "a remembered plugin stays skipped");
+        known.clearBlacklistedFiles();
+    }
+
         run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":2}]}");
         check (near (tracks (song)[0]["automation"][0]["points"][0]["curve"], 0.5), "a bend can't go past 0.5");
         run (song, "setAutomation", line + "\"points\":[]}");

@@ -24,7 +24,13 @@ void EngineUI::runTaskWithProgressBar (te::ThreadPoolJobWithProgress& task)
 
 std::unique_ptr<te::Engine> makeEngine (const juce::String& name, std::unique_ptr<te::UIBehaviour> ui)
 {
-    auto engine = std::make_unique<te::Engine> (name, std::move (ui), nullptr);
+    // Tracktion only scans plugins in another process if the engine says it can
+    struct Behaviour : te::EngineBehaviour
+    {
+        bool canScanPluginsOutOfProcess() override    { return true; }
+    };
+
+    auto engine = std::make_unique<te::Engine> (name, std::move (ui), std::make_unique<Behaviour>());
     engine->getPluginManager().createBuiltInType<SoundFontPlugin>();
     registerEffects (*engine);
     return engine;

@@ -74,12 +74,26 @@ juce::StringArray scanPlugins (te::Engine& engine, const juce::FileSearchPath& w
     // Tracktion scans each VST3 in a separate copy of the app (see Main.cpp). One that crashes is
     // blacklisted, which is saved with the plugin list, so later scans skip it.
     auto& known = engine.getPluginManager().knownPluginList;
-    juce::PluginDirectoryScanner scanner (known, format, where, true, {});
-    juce::String name;
+    juce::StringArray skipped;
+    std::atomic<bool> finished { false };
 
-    while (scanner.scanNextFile (true, name)) {}
+    // The scan waits for the other app to answer, and only the message thread hears that it crashed.
+    // So the scan runs on its own thread while this one keeps the message loop going.
+    std::thread scanThread ([&]
+    {
+        juce::PluginDirectoryScanner scanner (known, format, where, true, {});
+        juce::String name;
 
-    auto skipped = scanner.getFailedFiles();
+        while (scanner.scanNextFile (true, name)) {}
+
+        skipped = scanner.getFailedFiles();
+        finished = true;
+    });
+
+    while (! finished)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+
+    scanThread.join();
     skipped.addArray (known.getBlacklistedFiles());
     skipped.removeDuplicates (false);
     return skipped;
