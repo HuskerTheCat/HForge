@@ -57,16 +57,52 @@ namespace
         }
     };
 
+    std::unique_ptr<Library> loaded;
+
     Library& library()
     {
-        static Library l;
-        return l;
+        if (loaded == nullptr)
+            loaded = std::make_unique<Library>();
+
+        return *loaded;
     }
 }
 
 juce::File samplesFolder()
 {
     return appFolder ("samples");
+}
+
+// Your own sound goes in the samples folder, then the folder gets looked at again.
+// No row: it's a loose file that plays across the keyboard. A row ("kick", "snare"...) puts it in "My Kit".
+void addSample (const juce::File& source, const juce::String& row)
+{
+    if (! source.existsAsFile())
+        throw std::runtime_error (("Can't find " + source.getFullPathName()).toStdString());
+
+    if (row.isEmpty())
+    {
+        samplesFolder().createDirectory();
+        if (! source.copyFileTo (samplesFolder().getChildFile (source.getFileName())))
+            throw std::runtime_error (("Couldn't copy " + source.getFileName()).toStdString());
+    }
+    else
+    {
+        if (drumNotes.find (row) == drumNotes.end())
+            throw std::runtime_error (("No drum called " + row).toStdString());
+
+        const auto kit = samplesFolder().getChildFile ("My Kit");
+        kit.createDirectory();
+
+        // one sound per row, so the old one goes
+        for (auto& old : kit.findChildFiles (juce::File::findFiles, false, row + ".*"))
+            old.deleteFile();
+
+        if (! source.copyFileTo (kit.getChildFile (row + source.getFileExtension().toLowerCase())))
+            throw std::runtime_error (("Couldn't copy " + source.getFileName()).toStdString());
+    }
+
+    loaded.reset();
 }
 
 const std::vector<Sample>& samples()   { return library().list; }

@@ -295,6 +295,13 @@ void MainView::handle (const juce::String& command, const juce::var& args)
         return;
     }
 
+    // row says where the sound goes: empty for the whole keyboard, or a drum name
+    if (command == "addSound")
+        return chooseFile ("Add a sound", "*.wav;*.mp3", false, [row = args["row"].toString()] (juce::File f)
+        {
+            hforge::addSample (f, row);
+        });
+
     if (command == "open")
         return ifSafeToDiscard ([this]
         {

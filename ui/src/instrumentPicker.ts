@@ -40,6 +40,9 @@ function family(i: Instrument) {
   return i.bank === 128 ? 'Drums' : i.bank === 0 ? FAMILIES[Math.floor(i.number / 8)] : 'More variations';
 }
 
+// the names a kit file can have, same as the engine's list
+const DRUM_ROWS = ['kick', 'snare', 'rim', 'clap', 'closed hat', 'open hat', 'low tom', 'mid tom', 'high tom', 'crash', 'ride'];
+
 export function instrumentPicker() {
   const track = selectedTrack();
   if (!track) return el('p', { textContent: 'Pick a track first.' });
@@ -111,6 +114,10 @@ export function instrumentPicker() {
         el('label', { className: 'shape' }, label, slider(0, max, 0.01, sound[name], tip, v => change(name, v))))
     : [];
 
+  const soundRow = el('select', {},
+    el('option', { value: '', textContent: 'Whole keyboard' }),
+    ...DRUM_ROWS.map(row => el('option', { value: row, textContent: 'Drum: ' + row })));
+
   picker.append(
     ...(sound ? [el('div', { className: 'row' }, ...waves, ...knobs)] : []),
     el('div', { className: 'row' },
@@ -121,6 +128,10 @@ export function instrumentPicker() {
         : []),
       button('Open instruments folder', () => send('openInstruments'),
         { className: 'quiet', title: 'Drop .sf2 files in there, then restart HForge' }),
+      el('label', { className: 'shape' }, 'Plays on',
+        soundRow,
+        button('Add soundΓÇª', () => send('addSound', { row: soundRow.value }),
+          { className: 'quiet', title: 'Pick a .wav or .mp3 to play from the keyboard or a drum pad' })),
       button('Open samples folder', () => send('openSamples'),
         { className: 'quiet', title: 'Drop .wav or .mp3 files in there, or a folder of drum sounds named kick, snare...' }),
       button('Scan for plugins', () => send('scanPlugins'), { className: 'quiet', title: 'Look for VST3 plugins' }),

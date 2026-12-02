@@ -1239,6 +1239,24 @@ int main (int argc, char** argv)
 
     song.exportFlac (dir.getChildFile ("sample.flac"));
     check (loudest (audio (dir.getChildFile ("sample.flac"))) > 0.1f, "FLAC export has the same sound");
+    // adding your own sound: a loose one plays on the keyboard, a drum one lands in My Kit
+    {
+        const auto before = samples().size();
+        const auto mine = dir.getChildFile ("Mine.wav");
+        samplesFolder().getChildFile ("Bell.wav").copyFileTo (mine);
+
+        addSample (mine, {});
+        check (samples().size() == before + 1 && ! findSample ("sample:Mine.wav").kit, "added sound shows up");
+
+        addSample (mine, "kick");
+        check (findSample ("sample:My Kit").sounds.size() == 1 && findSample ("sample:My Kit").sounds[0].note == 36,
+               "added drum sound goes on its row");
+        check (throws ([&] { addSample (mine, "banjo"); }), "unknown drum row errors");
+
+        samplesFolder().getChildFile ("Mine.wav").deleteFile();
+        samplesFolder().getChildFile ("My Kit").deleteRecursively();
+    }
+
 
     song.exportMp3 (dir.getChildFile ("sample.mp3"));
     check (loudest (audio (dir.getChildFile ("sample.mp3"))) > 0.1f, "MP3 export has the same sound");

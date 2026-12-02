@@ -18,7 +18,11 @@ namespace hforge
 
     juce::File samplesFolder();
 
-    // Everything in the folder, looked at the first time it's asked for.
+    // Copies a .wav or .mp3 into the samples folder. row is empty for a sound played across the
+    // keyboard, or a drum name ("kick", "closed hat"...) for a pad in "My Kit". Throws.
+    void addSample (const juce::File& source, const juce::String& row);
+
+    // Everything in the folder, looked at the first time it's asked for and again after addSample.
     const std::vector<Sample>& samples();
     juce::String sampleProblems();                  // empty when every file made sense
     bool isSampleId (const juce::String&);
