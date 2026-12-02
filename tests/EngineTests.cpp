@@ -843,6 +843,14 @@ int main (int argc, char** argv)
         check (near (tracks (song)[0]["automation"][0]["points"][0]["curve"], 0.5), "a bend can't go past 0.5");
         run (song, "setAutomation", line + "\"points\":[]}");
 
+        const auto masterKey = songState (song)["masterAutomation"]["knobs"][0]["key"].toString();
+        const auto masterLine = "{\"track\":\"master\",\"key\":\"" + masterKey + "\",";
+        run (song, "setAutomation", masterLine + "\"points\":[{\"beat\":0,\"value\":0}]}");
+        check (songState (song)["masterAutomation"]["automation"].size() == 1, "the master volume can have a line");
+        check (difference (hard, render ("masterline.wav")) > 0.01f, "the master line changes the sound");
+        run (song, "setAutomation", masterLine + "\"points\":[]}");
+        check (difference (hard, render ("mastergone.wav")) < 0.002f, "removed master line goes back to the knob");
+
     run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + ",\"index\":0}");
     check (effects().size() == 1 && effects()[0]["name"] == "HForgeTestGain" && (bool) effects()[0]["isPlugin"], "VST3 effect");
     const auto quieter = render ("quieter.wav");

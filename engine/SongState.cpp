@@ -115,9 +115,9 @@ namespace
     }
 
     // every knob that can be automated, and the lines drawn for them
-    void automationState (te::AudioTrack& track, juce::Array<juce::var>& all, juce::Array<juce::var>& lines)
+    void automationState (const std::vector<Knob>& found, juce::Array<juce::var>& all, juce::Array<juce::var>& lines)
     {
-        for (auto& knob : knobs (track))
+        for (auto& knob : found)
         {
             auto& p = *knob.parameter;
             all.add (object ({ { "key", knob.key },
@@ -129,11 +129,11 @@ namespace
             for (auto& point : points (p))
                 drawn.add (object ({ { "beat", point.beat },
                                      { "value", point.value },
+                                     { "curve", point.curve },
                                      { "label", p.valueToString (p.valueRange.convertFrom0to1 (point.value)) } }));
 
             if (! drawn.isEmpty())
                 lines.add (object ({ { "key", knob.key }, { "enabled", isLineEnabled (p) }, { "points", drawn } }));
-                                     { "curve", point.curve },
         }
     }
 
@@ -157,7 +157,7 @@ namespace
             if (isEffect (*plugin))
                 effects.add (effectState (*plugin));
 
-        automationState (track, all, lines);
+        automationState (knobs (track), all, lines);
 
         auto mixer = track.getVolumePlugin();
         auto synth = instrumentPlugin (track);
@@ -257,6 +257,9 @@ juce::var songState (const Song& song)
 
     const auto loop = edit.tempoSequence.toBeats (edit.getTransport().getLoopRange());
 
+    juce::Array<juce::var> masterKnobList, masterLines;     // the song's volume can be drawn over time too
+    automationState (masterKnobs (edit), masterKnobList, masterLines);
+
     return object ({ { "name", song.name() },
                      { "unsaved", song.hasUnsavedChanges() },
                      { "saved", song.file() != juce::File() },     // has a file, so it can be renamed
@@ -279,6 +282,7 @@ juce::var songState (const Song& song)
 
                      { "metronome", edit.clickTrackEnabled.get() },
                      { "masterEffects", masterEffects },
+                     { "masterAutomation", object ({ { "knobs", masterKnobList }, { "automation", masterLines } }) },
                      { "loopOn", edit.getTransport().looping.get() },
                      { "loopStart", loop.getStart().inBeats() },
                      { "loopEnd", loop.getEnd().inBeats() },

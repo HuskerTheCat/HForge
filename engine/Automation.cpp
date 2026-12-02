@@ -30,6 +30,12 @@ std::vector<Knob> knobs (te::AudioTrack& track)
     return found;
 }
 
+std::vector<Knob> masterKnobs (te::Edit& edit)
+{
+    auto& p = *edit.getMasterVolumePlugin()->volParam;
+    return { { p.getPlugin()->itemID.toString() + "/" + p.paramID, "Master volume", &p } };
+}
+
 Knob findKnob (te::AudioTrack& track, const juce::String& key)
 {
     for (auto& k : knobs (track))

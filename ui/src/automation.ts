@@ -164,6 +164,14 @@ function adder(track: Track) {
   return select;
 }
 
+// the master volume lane, drawn like a track's but with nothing else on it
+export function masterRows(width: number) {
+  const { knobs, automation } = view.song.masterAutomation;
+  const rows = automationRows({ id: 'master', name: 'Master', clips: [], knobs, automation } as unknown as Track, width);
+  for (const row of rows) row.style.setProperty('--track', '#9aa0a6');
+  return rows;
+}
+
 // the extra timeline rows for a track, none when its automation is closed
 export function automationRows(track: Track, width: number) {
   if (!view.lanesOpen.has(track.id)) return [];

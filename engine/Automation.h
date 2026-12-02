@@ -16,6 +16,7 @@ namespace hforge
     struct Point { double beat; float value; float curve = 0; };
 
     std::vector<Knob> knobs (te::AudioTrack&);
+    std::vector<Knob> masterKnobs (te::Edit&);   // the whole song's volume
     Knob findKnob (te::AudioTrack&, const juce::String& key);       // throws
 
     // Replaces the whole line. No points means no automation.

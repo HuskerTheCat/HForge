@@ -476,9 +476,26 @@ namespace
     }
 
     // ---- automation ----
+
+    // the song's own volume has a line too, its "track" is called master
+    Knob automationKnob (Song& song, const juce::var& a)
+    {
+        const auto key = need (a, "key").toString();
+
+        if (need (a, "track").toString() != "master")
+            return findKnob (findTrack (song, a), key);
+
+        for (auto& knob : masterKnobs (song.edit()))
+            if (knob.key == key)
+                return knob;
+
+        fail ("That knob is gone");
+        return {};
+    }
+
     void setAutomation (Song& song, const juce::var& a)
     {
-        auto knob = findKnob (findTrack (song, a), need (a, "key").toString());
+        auto knob = automationKnob (song, a);
         std::vector<Point> next;
 
         for (auto& p : list (a, "points"))
@@ -490,7 +507,7 @@ namespace
 
     void enableAutomation (Song& song, const juce::var& a)
     {
-        auto knob = findKnob (findTrack (song, a), need (a, "key").toString());
+        auto knob = automationKnob (song, a);
         setLineEnabled (*knob.parameter, (bool) need (a, "enabled"));
     }
 

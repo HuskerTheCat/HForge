@@ -53,7 +53,7 @@ export interface SongState {
   bpm: number; beatsPerBar: number;
   tempos: { beat: number; bpm: number }[];             // the first one is the song's own
   signatures: { beat: number; numerator: number }[];   // so is the first of these
-  masterVolume: number; masterEffects: Effect[]; metronome: boolean;
+  masterVolume: number; masterEffects: Effect[]; masterAutomation: { knobs: Knob[]; automation: Line[] }; metronome: boolean;
   countIn: number;            // bars of clicks before a recording starts, 0 to 2
   loopOn: boolean; loopStart: number; loopEnd: number;
   markers: { beat: number; name: string }[];

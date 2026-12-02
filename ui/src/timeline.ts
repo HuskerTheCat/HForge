@@ -1,6 +1,6 @@
 import { clipActions } from './actions';
 import { send } from './bridge';
-import { automationRows } from './automation';
+import { automationRows, masterRows } from './automation';
 import { contextMenu, drag, el, iconButton } from './dom';
 import { addFolder, folderRow, hidden } from './folders';
 import { icon } from './icons';
@@ -550,6 +550,7 @@ export function timeline() {
       return [...foldersAt(i, width), ...rows];
     }),
     ...foldersAt(view.song.tracks.length, width),
+    ...masterRows(width),
     el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addAudio())),
     el('div', { id: 'playhead' }),
   );
