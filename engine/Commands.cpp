@@ -1376,7 +1376,8 @@ namespace
                                                               juce::jlimit (20.0, 300.0, num (a, "bpm")), 1.0f); });
     }
 
-    // "bpm" changes its tempo, "to" moves it to another beat. The song's own tempo stays at the start.
+    // "bpm" changes its tempo, "to" moves it to another beat, "ramp" slides to the next one instead of
+    // jumping there. The song's own tempo stays at the start.
     void setTempoChange (Song& song, const juce::var& a)
     {
         auto& edit = song.edit();
@@ -1395,6 +1396,9 @@ namespace
 
                 edit.tempoSequence.moveTempoStart (index, te::BeatDuration::fromBeats (num (a, "to") - beat), false);
             }
+
+            if (a.hasProperty ("ramp"))     // the engine's curve: 0 is a straight slide, 1 is a jump
+                edit.tempoSequence.getTempo (index)->setCurve ((bool) a["ramp"] ? 0.0f : 1.0f);
         });
     }
 

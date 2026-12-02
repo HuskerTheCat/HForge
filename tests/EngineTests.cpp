@@ -483,6 +483,18 @@ int main (int argc, char** argv)
     check (state()["tempos"].size() == 1, "remove a tempo change");
     run (song, "undo");
     check (state()["tempos"].size() == 2, "undo brings it back");
+    // sliding to the next tempo instead of jumping
+    {
+        auto seconds = [&] (double beat) { return song.edit().tempoSequence.toTime (te::BeatPosition::fromBeats (beat)).inSeconds(); };
+        const auto jumped = seconds (8);
+        check (! (bool) state()["tempos"][0]["ramp"], "tempo changes jump by default");
+        run (song, "setTempo", "{\"beat\":0,\"ramp\":true}");
+        check ((bool) state()["tempos"][0]["ramp"] && std::abs (seconds (8) - jumped) > 0.1, "slide to the next tempo");
+        check (near (clips (song, 0)[0]["start"], 16) && near (clips (song, 0)[0]["length"], 8), "clips stay on their beats while it slides");
+        run (song, "undo");
+        check (! (bool) state()["tempos"][0]["ramp"] && std::abs (seconds (8) - jumped) < 0.001, "undo the slide");
+    }
+
     run (song, "addTimeSig", "{\"beat\":8,\"numerator\":3}");
     check (state()["signatures"].size() == 2 && (int) state()["signatures"][1]["numerator"] == 3, "add a time signature change");
     check (throws ([&] { run (song, "addTimeSig", "{\"beat\":9,\"numerator\":5}"); }), "it has to start on a bar");

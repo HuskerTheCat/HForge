@@ -115,7 +115,8 @@ function tempoStrip() {
   const { song, pxPerBeat } = view;
   const strip = el('div', { className: 'tempo-strip', title: 'Double-click to add a tempo change' });
 
-  const flag = (kind: string, beat: number, text: string, first: boolean, change: (value: number) => void, remove: () => void) => {
+  const flag = (kind: string, beat: number, text: string, first: boolean, change: (value: number) => void, remove: () => void,
+    more: [string, () => void][] = []) => {
     const label = el('span', { textContent: text });
     const close = el('button', { title: 'Remove it', onclick: remove }, icon('close'));
     close.onpointerdown = e => e.stopPropagation();
@@ -128,15 +129,17 @@ function tempoStrip() {
     node.ondblclick = e => { e.stopPropagation(); edit(); };
     node.oncontextmenu = e => {
       e.stopPropagation();
-      contextMenu(e, [['Change', edit], ...(first ? [] : [['Remove', remove] as [string, () => void]])]);
+      contextMenu(e, [['Change', edit], ...more, ...(first ? [] : [['Remove', remove] as [string, () => void]])]);
     };
     return node;
   };
 
   song.tempos.forEach((t, i) => {
-    const node = flag('tempo', t.beat, `♩ = ${Math.round(t.bpm)}`, i === 0,
+    const node = flag('tempo', t.beat, `♩ = ${Math.round(t.bpm)}${t.ramp ? ' ↗' : ''}`, i === 0,
       bpm => send(i === 0 ? 'setSong' : 'setTempo', i === 0 ? { bpm } : { beat: t.beat, bpm }),
-      () => send('removeTempo', { beat: t.beat }));
+      () => send('removeTempo', { beat: t.beat }),
+      i + 1 === song.tempos.length ? [] : [[t.ramp ? 'Jump to the next tempo' : 'Slide to the next tempo',
+        () => send('setTempo', { beat: t.beat, ramp: !t.ramp })]]);
     if (i > 0)
       node.onpointerdown = e => {
         if (e.button !== 0 || (e.target as HTMLElement).closest('button, input')) return;

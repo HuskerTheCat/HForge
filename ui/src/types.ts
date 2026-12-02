@@ -53,7 +53,7 @@ export interface SongState {
   name: string; unsaved: boolean; saved: boolean; canUndo: boolean; canRedo: boolean;
   loaded: number;             // goes up each time another song is opened or started
   bpm: number; beatsPerBar: number;
-  tempos: { beat: number; bpm: number }[];             // the first one is the song's own
+  tempos: { beat: number; bpm: number; ramp: boolean }[];   // the first one is the song's own, ramp slides to the next
   signatures: { beat: number; numerator: number }[];   // so is the first of these
   masterVolume: number; masterEffects: Effect[]; masterAutomation: { knobs: Knob[]; automation: Line[] }; metronome: boolean;
   countIn: number;            // bars of clicks before a recording starts, 0 to 2

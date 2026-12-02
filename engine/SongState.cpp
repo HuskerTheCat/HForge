@@ -280,7 +280,8 @@ juce::var songState (const Song& song)
 
     for (int i = 0; i < sequence.getNumTempos(); ++i)
         tempos.add (object ({ { "beat", sequence.getTempo (i)->getStartBeat().inBeats() },
-                              { "bpm", sequence.getTempo (i)->getBpm() } }));
+                              { "bpm", sequence.getTempo (i)->getBpm() },
+                              { "ramp", i + 1 < sequence.getNumTempos() && std::abs (sequence.getTempo (i)->getCurve()) < 1.0f } }));
 
     for (int i = 0; i < sequence.getNumTimeSigs(); ++i)
         signatures.add (object ({ { "beat", sequence.getTimeSig (i)->getStartBeat().inBeats() },
