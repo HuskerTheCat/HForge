@@ -92,7 +92,6 @@ namespace
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceRunning;
-    auto engine = makeEngine ("HForgeTests");
 
     // the plugin scan starts a copy of this program to load each plugin in
     juce::StringArray args;
@@ -105,6 +104,7 @@ int main (int argc, char** argv)
         return 0;
     }
 
+    auto engine = makeEngine ("HForgeTests");
     Song song (*engine);
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
@@ -443,24 +443,6 @@ int main (int argc, char** argv)
            "an empty folder moves too, and lands outside the other folder");
     check (throws ([&] { run (song, "moveFolder", "{\"folder\":" + empty + ",\"index\":9}"); }), "moving a folder off the end errors");
 
-    // changing the sound, and undoing it
-    song.createNew();
-    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
-    auto t = q (tracks (song)[0]["id"]);
-    const auto organName = tracks (song)[0]["name"].toString();
-    run (song, "setTrack", "{\"track\":" + t + ",\"instrument\":\"" + font + "0:60\"}");
-    check (tracks (song)[0]["instrument"] == font + "0:60" && tracks (song)[0]["name"] != organName,
-           "changing the instrument renames the track");
-    run (song, "undo");
-    check (tracks (song)[0]["instrument"] == organ && tracks (song)[0]["name"] == organName, "undo brings the old sound back");
-
-    // every kind of sound actually plays, drum kits too
-    for (auto& id : { font + "0:0", font + "0:60", font + "0:33", font + "128:0" })
-    {
-        song.createNew();
-        run (song, "addTrack", "{\"instrument\":\"" + id + "\"}");
-        const auto tr = q (tracks (song)[0]["id"]);
-        run (song, "addClip", "{\"track\":" + tr + ",\"start\":0,\"length\":4}");
     // tempo and time signature changes
     song.createNew();
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
@@ -493,6 +475,24 @@ int main (int argc, char** argv)
     check (state()["signatures"].size() == 2 && throws ([&] { run (song, "removeTimeSig", "{\"beat\":0}"); }),
            "remove one, but not the first");
 
+    // changing the sound, and undoing it
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    auto t = q (tracks (song)[0]["id"]);
+    const auto organName = tracks (song)[0]["name"].toString();
+    run (song, "setTrack", "{\"track\":" + t + ",\"instrument\":\"" + font + "0:60\"}");
+    check (tracks (song)[0]["instrument"] == font + "0:60" && tracks (song)[0]["name"] != organName,
+           "changing the instrument renames the track");
+    run (song, "undo");
+    check (tracks (song)[0]["instrument"] == organ && tracks (song)[0]["name"] == organName, "undo brings the old sound back");
+
+    // every kind of sound actually plays, drum kits too
+    for (auto& id : { font + "0:0", font + "0:60", font + "0:33", font + "128:0" })
+    {
+        song.createNew();
+        run (song, "addTrack", "{\"instrument\":\"" + id + "\"}");
+        const auto tr = q (tracks (song)[0]["id"]);
+        run (song, "addClip", "{\"track\":" + tr + ",\"start\":0,\"length\":4}");
         run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
                + ",\"notes\":[{\"pitch\":38,\"start\":0,\"length\":2,\"velocity\":110},"
                  "{\"pitch\":60,\"start\":2,\"length\":2,\"velocity\":110}]}");
@@ -710,6 +710,24 @@ int main (int argc, char** argv)
         check (throws ([&] { run (song, "addEffect", R"({"track":"master","type":"reverb","index":3})"); }), "no master spot 3");
     }
 
+    // a saved set of effects goes on the end of the chain with its settings
+    {
+        const auto before = effects().size();
+        run (song, "addEffectPreset", "{\"track\":" + t + ",\"effects\":[{\"type\":\"reverb\",\"settings\":{\"roomSize\":0.2}},{\"type\":\"delay\",\"settings\":{}}]}");
+        check (effects().size() == before + 2 && effects()[before]["name"] == "Reverb" && effects()[before + 1]["name"] == "Delay", "a preset adds its effects at the end");
+        auto room = effects()[before]["settings"];
+        double got = -1;
+        for (int i = 0; i < room.size(); ++i)
+            if (room[i]["id"] == "roomSize")
+                got = (double) room[i]["value"];
+        check (near (got, 0.2), "a preset sets its settings");
+        run (song, "undo");
+        check (effects().size() == before, "undo takes the whole preset off");
+        run (song, "addEffectPreset", R"({"track":"master","effects":[{"type":"delay","settings":{}}]})");
+        check (songState (song)["masterEffects"].size() == 1, "a preset can go on the master");
+        run (song, "undo");
+        check (throws ([&] { run (song, "addEffectPreset", R"({"track":"master","effects":[{"type":"nope","settings":{}}]})"); }), "a preset with an unknown effect errors");
+    }
     set (fx, "roomSize", 0.9);
     const auto withEffects = juce::JSON::toString (tracks (song));
     const auto sounded = render ("kept.wav");
@@ -744,24 +762,6 @@ int main (int argc, char** argv)
         song.save();
         song.createNew();
         song.open (dir.getChildFile ("Fx/Fx.hforge"));
-    // a saved set of effects goes on the end of the chain with its settings
-    {
-        const auto before = effects().size();
-        run (song, "addEffectPreset", "{\"track\":" + t + ",\"effects\":[{\"type\":\"reverb\",\"settings\":{\"roomSize\":0.2}},{\"type\":\"delay\",\"settings\":{}}]}");
-        check (effects().size() == before + 2 && effects()[before]["name"] == "Reverb" && effects()[before + 1]["name"] == "Delay", "a preset adds its effects at the end");
-        auto room = effects()[before]["settings"];
-        double got = -1;
-        for (int i = 0; i < room.size(); ++i)
-            if (room[i]["id"] == "roomSize")
-                got = (double) room[i]["value"];
-        check (near (got, 0.2), "a preset sets its settings");
-        run (song, "undo");
-        check (effects().size() == before, "undo takes the whole preset off");
-        run (song, "addEffectPreset", R"({"track":"master","effects":[{"type":"delay","settings":{}}]})");
-        check (songState (song)["masterEffects"].size() == 1, "a preset can go on the master");
-        run (song, "undo");
-        check (throws ([&] { run (song, "addEffectPreset", R"({"track":"master","effects":[{"type":"nope","settings":{}}]})"); }), "a preset with an unknown effect errors");
-    }
         check (near (drive(), 0.9) && difference (hard, render ("awopen.wav")) < 0.002f, "Airwindows survives reopening");
 
         juce::String driveKey;
@@ -780,6 +780,21 @@ int main (int argc, char** argv)
         render ("awon.wav");
         run (song, "setAutomation", line + "\"points\":[]}");
         check (difference (hard, render ("awgone.wav")) < 0.002f, "removed line goes back to the knob");
+
+        run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":0.3},{\"beat\":4,\"value\":1}]}");
+        const auto bent = tracks (song)[0]["automation"][0]["points"];
+        check (near (bent[0]["curve"], 0.3) && near (bent[1]["curve"], 0), "a bend on a line is kept");
+        run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":2}]}");
+        check (near (tracks (song)[0]["automation"][0]["points"][0]["curve"], 0.5), "a bend can't go past 0.5");
+        run (song, "setAutomation", line + "\"points\":[]}");
+
+        const auto masterKey = songState (song)["masterAutomation"]["knobs"][0]["key"].toString();
+        const auto masterLine = "{\"track\":\"master\",\"key\":\"" + masterKey + "\",";
+        run (song, "setAutomation", masterLine + "\"points\":[{\"beat\":0,\"value\":0}]}");
+        check (songState (song)["masterAutomation"]["automation"].size() == 1, "the master volume can have a line");
+        check (difference (hard, render ("masterline.wav")) > 0.01f, "the master line changes the sound");
+        run (song, "setAutomation", masterLine + "\"points\":[]}");
+        check (difference (hard, render ("mastergone.wav")) < 0.002f, "removed master line goes back to the knob");
     }
 
     // VST3 plugins
@@ -802,21 +817,6 @@ int main (int argc, char** argv)
     check (songState (song)["instruments"].size() == (int) (instruments().size() + samples().size()) + 1
              && songState (song)["effectTypes"].size() == 45, "plugins show up in the lists");
 
-    song.createNew();
-    run (song, "addTrack", "{\"instrument\":" + q (synthId) + "}");
-    t = q (tracks (song)[0]["id"]);
-    check (tracks (song)[0]["name"] == "HForgeTestSynth" && tracks (song)[0]["instrument"] == synthId
-             && tracks (song)[0]["plugin"].toString().isNotEmpty() && tracks (song)[0]["effects"].size() == 0,
-           "VST3 instrument track");
-    run (song, "addClip", "{\"track\":" + t + ",\"start\":0,\"length\":4}");
-    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
-           + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":4,\"velocity\":100}]}");
-    const auto beep = render ("beep.wav");
-    check (beep.getMagnitude (0, beep.getNumSamples()) > 0.05f, "VST3 instrument makes sound");
-
-        run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":0.3},{\"beat\":4,\"value\":1}]}");
-        const auto bent = tracks (song)[0]["automation"][0]["points"];
-        check (near (bent[0]["curve"], 0.3) && near (bent[1]["curve"], 0), "a bend on a line is kept");
     {
         // a plugin that crashes while loading must not take the scan down: it's skipped, and skipped again next time
         juce::FileSearchPath crashFolder;
@@ -839,17 +839,17 @@ int main (int argc, char** argv)
         known.clearBlacklistedFiles();
     }
 
-        run (song, "setAutomation", line + "\"points\":[{\"beat\":0,\"value\":0,\"curve\":2}]}");
-        check (near (tracks (song)[0]["automation"][0]["points"][0]["curve"], 0.5), "a bend can't go past 0.5");
-        run (song, "setAutomation", line + "\"points\":[]}");
-
-        const auto masterKey = songState (song)["masterAutomation"]["knobs"][0]["key"].toString();
-        const auto masterLine = "{\"track\":\"master\",\"key\":\"" + masterKey + "\",";
-        run (song, "setAutomation", masterLine + "\"points\":[{\"beat\":0,\"value\":0}]}");
-        check (songState (song)["masterAutomation"]["automation"].size() == 1, "the master volume can have a line");
-        check (difference (hard, render ("masterline.wav")) > 0.01f, "the master line changes the sound");
-        run (song, "setAutomation", masterLine + "\"points\":[]}");
-        check (difference (hard, render ("mastergone.wav")) < 0.002f, "removed master line goes back to the knob");
+    song.createNew();
+    run (song, "addTrack", "{\"instrument\":" + q (synthId) + "}");
+    t = q (tracks (song)[0]["id"]);
+    check (tracks (song)[0]["name"] == "HForgeTestSynth" && tracks (song)[0]["instrument"] == synthId
+             && tracks (song)[0]["plugin"].toString().isNotEmpty() && tracks (song)[0]["effects"].size() == 0,
+           "VST3 instrument track");
+    run (song, "addClip", "{\"track\":" + t + ",\"start\":0,\"length\":4}");
+    run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+           + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":4,\"velocity\":100}]}");
+    const auto beep = render ("beep.wav");
+    check (beep.getMagnitude (0, beep.getNumSamples()) > 0.05f, "VST3 instrument makes sound");
 
     run (song, "addEffect", "{\"track\":" + t + ",\"type\":" + q (gainId) + ",\"index\":0}");
     check (effects().size() == 1 && effects()[0]["name"] == "HForgeTestGain" && (bool) effects()[0]["isPlugin"], "VST3 effect");
@@ -1007,14 +1007,6 @@ int main (int argc, char** argv)
            "fades and reverse go back");
     check (throws ([&] { run (song, "crossfadeClip", "{\"clip\":" + audioClip + "}"); }), "crossfade with nothing before errors");
 
-
-    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
-    run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
-                              + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}");
-    check (tracks (song).size() == 3 && (bool) tracks (song)[2]["audio"] && clips (song, 2).size() == 1,
-           "importing onto a note track makes a new audio track");
-    run (song, "undo");
-    check (tracks (song).size() == 2, "one undo takes the new audio track back");
     // a take recorded on top of it joins it as a second take
     {
         auto& audioTrack = *te::getAudioTracks (song.edit())[0];
@@ -1023,6 +1015,14 @@ int main (int argc, char** argv)
         const auto second = dir.getChildFile ("Audio Song/audio/tone2.wav");      // a recording is a file of its own
         dir.getChildFile ("Audio Song/audio/tone.wav").copyFileTo (second);
         te::insertWaveClip (audioTrack, "again", second,
+                            { .time = { at, te::TimeDuration::fromSeconds (1.0) } }, te::DeleteExistingClips::no);
+        check (clips (song, 0).size() == 2, "a recorded take starts as a clip of its own");
+        keepAsTakes (audioTrack, before);
+        check (clips (song, 0).size() == 1 && (int) clips (song, 0)[0]["audio"]["takes"] == 2
+                 && (int) clips (song, 0)[0]["audio"]["take"] == 1, "a take recorded on top joins the old clip");
+        run (song, "setTake", "{\"clip\":" + audioClip + ",\"take\":0}");
+        check ((int) clips (song, 0)[0]["audio"]["take"] == 0, "flip back to the first take");
+        check (throws ([&] { run (song, "setTake", "{\"clip\":" + audioClip + ",\"take\":5}"); }), "no such take errors");
 
         // cut the clip in two and each half picks its own take
         const double cutAt = (double) clips (song, 0)[0]["start"] + (double) clips (song, 0)[0]["length"] / 2;
@@ -1035,14 +1035,6 @@ int main (int argc, char** argv)
 
         while (clips (song, 0).size() > 1)
             run (song, "undo");
-                            { .time = { at, te::TimeDuration::fromSeconds (1.0) } }, te::DeleteExistingClips::no);
-        check (clips (song, 0).size() == 2, "a recorded take starts as a clip of its own");
-        keepAsTakes (audioTrack, before);
-        check (clips (song, 0).size() == 1 && (int) clips (song, 0)[0]["audio"]["takes"] == 2
-                 && (int) clips (song, 0)[0]["audio"]["take"] == 1, "a take recorded on top joins the old clip");
-        run (song, "setTake", "{\"clip\":" + audioClip + ",\"take\":0}");
-        check ((int) clips (song, 0)[0]["audio"]["take"] == 0, "flip back to the first take");
-        check (throws ([&] { run (song, "setTake", "{\"clip\":" + audioClip + ",\"take\":5}"); }), "no such take errors");
     }
 
     run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":5}");
@@ -1050,6 +1042,14 @@ int main (int argc, char** argv)
     check (throws ([&] { run (song, "stretchClip", "{\"clip\":" + audioClip + ",\"pitch\":30}"); }), "pitch out of range errors");
     run (song, "undo");
     check (near (clips (song, 0)[0]["audio"]["pitch"], 0), "undo takes the pitch back");
+
+    run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+    run (song, "importAudio", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0,\"file\":"
+                              + juce::JSON::toString (juce::var (tone.getFullPathName())) + "}");
+    check (tracks (song).size() == 3 && (bool) tracks (song)[2]["audio"] && clips (song, 2).size() == 1,
+           "importing onto a note track makes a new audio track");
+    run (song, "undo");
+    check (tracks (song).size() == 2, "one undo takes the new audio track back");
     check (throws ([&] { run (song, "addClip", "{\"track\":" + q (tracks (song)[0]["id"]) + ",\"start\":0,\"length\":4}"); }),
            "note clip on an audio track errors");
     check (throws ([&] { run (song, "moveClip", "{\"clip\":" + audioClip + ",\"track\":" + q (tracks (song)[1]["id"]) + ",\"start\":0}"); }),
@@ -1062,6 +1062,8 @@ int main (int argc, char** argv)
     song.save();
     const auto withAudio = juce::JSON::toString (tracks (song));
     song.open (dir.getChildFile ("Audio Song/Audio Song.hforge"));
+    dir.getChildFile ("dbg-before.json").replaceWithText (withAudio);
+    dir.getChildFile ("dbg-after.json").replaceWithText (juce::JSON::toString (tracks (song)));
     check (juce::JSON::toString (tracks (song)) == withAudio, "audio survives save and reopen");
 
     song.saveAs (dir.getChildFile ("Copy Song.hforge"));
@@ -1239,8 +1241,20 @@ int main (int argc, char** argv)
            "hummed notes land in a new clip, snapped to the key and the grid");
     run (song, "addHummed", hummed);
     check (clips (song, 0).size() == 1 && clips (song, 0)[0]["notes"].size() == 2, "more hummed notes join the clip");
+    check ((int) songState (song)["countIn"] == 1, "recording starts with a one bar count-in");
+    run (song, "setSong", R"({"countIn":2})");
+    check ((int) songState (song)["countIn"] == 2, "count-in can change");
+    run (song, "setSong", R"({"countIn":1})");
     check (throws ([&] { run (song, "addHummed", "{\"track\":\"\",\"root\":0,\"minor\":false,\"snapKey\":true,\"grid\":0.25,\"notes\":[]}"); }),
            "humming needs a track");
+
+    // a loop that says its tempo is stretched to the song's tempo
+    check (bpmInName ("Dance Loop 01 - 120BPM - Am") == 120 && bpmInName ("beat 98 bpm") == 98 && bpmInName ("Piano loop") == 0,
+           "the tempo comes from the loop's file name");
+    song.createNew();
+    song.saveAs (dir.getChildFile ("Loop Song.hforge"));
+    song.importAudio (nullptr, tone, 0, 60);        // one second at 60 BPM, whatever tempo the song is at
+    check (near (clips (song, 0)[0]["length"], 1), "a loop is stretched to the song tempo");
 
     // sidechain: the bass is squeezed by the kick, and the kick itself is muted so only its effect is heard
     song.createNew();
@@ -1330,14 +1344,6 @@ int main (int argc, char** argv)
     song.saveAs (dir.getChildFile ("Freeze Copy.hforge"));
     song.open (dir.getChildFile ("Freeze Copy").getChildFile ("Freeze Copy.hforge"));
     check ((bool) tracks (song)[0]["frozen"] && difference (live, sound ("copied.wav")) < 0.02f, "save as brings the frozen sound along");
-    // a loop that says its tempo is stretched to the song's tempo
-    check (bpmInName ("Dance Loop 01 - 120BPM - Am") == 120 && bpmInName ("beat 98 bpm") == 98 && bpmInName ("Piano loop") == 0,
-           "the tempo comes from the loop's file name");
-    song.createNew();
-    song.saveAs (dir.getChildFile ("Loop Song.hforge"));
-    song.importAudio (nullptr, tone, 0, 60);        // one second at 60 BPM, whatever tempo the song is at
-    check (near (clips (song, 0)[0]["length"], 1), "a loop is stretched to the song tempo");
-
 
     run (song, "freezeTrack", freezeArgs (false));
     check (! (bool) tracks (song)[0]["frozen"], "unfreeze");
@@ -1347,7 +1353,3 @@ int main (int argc, char** argv)
     std::cout << (failures == 0 ? "ALL PASSED" : "FAILURES: " + std::to_string (failures)) << std::endl;
     return failures == 0 ? 0 : 1;
 }
-    check ((int) songState (song)["countIn"] == 1, "recording starts with a one bar count-in");
-    run (song, "setSong", R"({"countIn":2})");
-    check ((int) songState (song)["countIn"] == 2, "count-in can change");
-    run (song, "setSong", R"({"countIn":1})");

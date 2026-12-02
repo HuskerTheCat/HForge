@@ -476,7 +476,6 @@ namespace
     }
 
     // ---- automation ----
-
     // the song's own volume has a line too, its "track" is called master
     Knob automationKnob (Song& song, const juce::var& a)
     {
@@ -512,22 +511,6 @@ namespace
     }
 
     // ---- clips ----
-    void addClip (Song& song, const juce::var& a)
-    {
-        auto& track = findTrack (song, a);
-
-        if (! playsNotes (track))
-            fail ("Audio tracks take imported sounds, not notes");
-
-        const auto range = timeRange (song.edit(), atLeast (a, "start", 0), atLeast (a, "length", shortest));
-
-        auto clip = track.insertMIDIClip (track.getName(), range, nullptr);
-
-        if (clip == nullptr)
-            fail ("Couldn't add a clip");
-
-        makeRoom (*clip);
-    }
     // which of a sound clip's takes plays
     void setTake (Song& song, const juce::var& a)
     {
@@ -544,6 +527,22 @@ namespace
         selectTake (*clip, take);
     }
 
+    void addClip (Song& song, const juce::var& a)
+    {
+        auto& track = findTrack (song, a);
+
+        if (! playsNotes (track))
+            fail ("Audio tracks take imported sounds, not notes");
+
+        const auto range = timeRange (song.edit(), atLeast (a, "start", 0), atLeast (a, "length", shortest));
+
+        auto clip = track.insertMIDIClip (track.getName(), range, nullptr);
+
+        if (clip == nullptr)
+            fail ("Couldn't add a clip");
+
+        makeRoom (*clip);
+    }
 
     void checkFits (te::Clip& clip, te::AudioTrack& track)
     {
@@ -829,22 +828,6 @@ namespace
         }
     }
 
-    // Blends a sound clip into the one right before it: the earlier one is stretched under the start
-    // of this one (as far as its file goes), then both fade across the overlap.
-    void crossfadeClip (Song& song, const juce::var& a)
-    {
-        auto& clip = findClip (song, a);
-        auto next = dynamic_cast<te::WaveAudioClip*> (&clip);
-
-        if (next == nullptr)
-            fail ("Only sound clips can crossfade");
-
-        te::WaveAudioClip* before = nullptr;
-
-        for (auto other : dynamic_cast<te::ClipTrack&> (*clip.getTrack()).getClips())
-            if (auto wave = dynamic_cast<te::WaveAudioClip*> (other); wave != nullptr && wave != next
-                && wave->getPosition().getEnd() <= clip.getPosition().getEnd()
-                && wave->getPosition().getEnd() >= clip.getPosition().getStart() - te::TimeDuration::fromSeconds (0.001)
     // Sound clips only. pitch is in semitones and keeps the speed, followTempo stretches the sound to the
     // song's tempo (and keeps following if it changes) without changing the pitch.
     void stretchClip (Song& song, const juce::var& a)
@@ -880,6 +863,22 @@ namespace
         }
     }
 
+    // Blends a sound clip into the one right before it: the earlier one is stretched under the start
+    // of this one (as far as its file goes), then both fade across the overlap.
+    void crossfadeClip (Song& song, const juce::var& a)
+    {
+        auto& clip = findClip (song, a);
+        auto next = dynamic_cast<te::WaveAudioClip*> (&clip);
+
+        if (next == nullptr)
+            fail ("Only sound clips can crossfade");
+
+        te::WaveAudioClip* before = nullptr;
+
+        for (auto other : dynamic_cast<te::ClipTrack&> (*clip.getTrack()).getClips())
+            if (auto wave = dynamic_cast<te::WaveAudioClip*> (other); wave != nullptr && wave != next
+                && wave->getPosition().getEnd() <= clip.getPosition().getEnd()
+                && wave->getPosition().getEnd() >= clip.getPosition().getStart() - te::TimeDuration::fromSeconds (0.001)
                 && (before == nullptr || wave->getPosition().getStart() > before->getPosition().getStart()))
                 before = wave;
 
@@ -1234,27 +1233,6 @@ namespace
         insertNotes (*target, a, shift, &edit.getUndoManager());
     }
 
-    // ---- whole song ----
-    void setSong (Song& song, const juce::var& a)
-    {
-        auto& edit = song.edit();
-        auto& transport = edit.getTransport();
-
-        if (a.hasProperty ("bpm"))
-        {
-            // keep the loop region on the same bars
-            const auto loop = edit.tempoSequence.toBeats (transport.getLoopRange());
-            edit.tempoSequence.getTempo (0)->setBpm (juce::jlimit (20.0, 300.0, num (a, "bpm")));
-            transport.setLoopRange (edit.tempoSequence.toTime (loop));
-        }
-
-        if (a.hasProperty ("beatsPerBar"))
-            edit.tempoSequence.getTimeSig (0)->numerator = juce::jlimit (1, 16, (int) num (a, "beatsPerBar"));
-
-        if (a.hasProperty ("masterVolume"))
-            edit.getMasterVolumePlugin()->setVolumeDb ((float) num (a, "masterVolume"));
-
-        if (a.hasProperty ("metronome"))
     // ---- tempo and time signature changes. The first of each is the song's own (setSong). ----
     // They're found by the beat they start on.
 
@@ -1409,11 +1387,32 @@ namespace
         song.edit().tempoSequence.removeTimeSig (index);
     }
 
-            edit.clickTrackEnabled = (bool) a["metronome"];
+    // ---- whole song ----
+    void setSong (Song& song, const juce::var& a)
+    {
+        auto& edit = song.edit();
+        auto& transport = edit.getTransport();
 
+        if (a.hasProperty ("bpm"))
+        {
+            // keep the loop region on the same bars
+            const auto loop = edit.tempoSequence.toBeats (transport.getLoopRange());
+            edit.tempoSequence.getTempo (0)->setBpm (juce::jlimit (20.0, 300.0, num (a, "bpm")));
+            transport.setLoopRange (edit.tempoSequence.toTime (loop));
+        }
+
+        if (a.hasProperty ("beatsPerBar"))
+            edit.tempoSequence.getTimeSig (0)->numerator = juce::jlimit (1, 16, (int) num (a, "beatsPerBar"));
+
+        if (a.hasProperty ("masterVolume"))
+            edit.getMasterVolumePlugin()->setVolumeDb ((float) num (a, "masterVolume"));
+
+        if (a.hasProperty ("metronome"))
+            edit.clickTrackEnabled = (bool) a["metronome"];
 
         if (a.hasProperty ("countIn"))
             song.countInBars = juce::jlimit (0, 2, (int) num (a, "countIn"));
+
         if (a.hasProperty ("loopStart"))
             transport.setLoopRange (timeRange (edit, atLeast (a, "loopStart", 0),
                                                num (a, "loopEnd") - num (a, "loopStart")));
@@ -1458,11 +1457,16 @@ namespace
     const std::map<juce::String, Command> commands
     {
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
+        { "setSend", { setSend } },
         { "moveTrack", { moveTrack } },     { "duplicateTrack", { duplicateTrack } },
         { "addFolder", { addFolder } },     { "setFolder", { setFolder } },       { "removeFolder", { removeFolder } },
         { "moveFolder", { moveFolder } },
+        { "addTempo", { addTempoChange } }, { "setTempo", { setTempoChange } }, { "removeTempo", { removeTempoChange } },
+        { "addTimeSig", { addTimeSignature } }, { "setTimeSig", { setTimeSignature } }, { "removeTimeSig", { removeTimeSignature } },
         { "putInFolder", { putInFolder } },
         { "addAudioTrack", { addAudioTrack } },                                   { "importAudio", { importAudio } },
+        { "addLoop", { addLoop } },
+        { "previewLoop", { previewLoopCommand, Kind::transport } },  { "stopLoopPreview", { stopLoopPreviewCommand, Kind::transport } },
         { "record", { record } },                                                 { "stopRecording", { stopRecording } },
         { "addEffect", { addTrackEffect } }, { "addEffectPreset", { addEffectPreset } }, { "removeEffect", { removeEffect } }, { "setEffect", { setEffect } },
         { "moveEffect", { moveTrackEffect } },  { "freezeTrack", { freezeTrack } },
@@ -1474,7 +1478,6 @@ namespace
         { "removeClips", { removeClips } }, { "trimClip", { trimClip } },         { "setClip", { setClip } },      { "setTake", { setTake } },       { "stretchClip", { stretchClip } }, { "crossfadeClip", { crossfadeClip } },
         { "copyClips", { copyClips, Kind::transport } },                          { "pasteCopied", { pasteCopied } },
         { "joinClips", { joinClips } },
-        { "setSend", { setSend } },
         { "addMarker", { addMarker } },     { "setMarker", { setMarker } },       { "removeMarker", { removeMarker } },
         { "addNotes", { addNotes } },       { "addHummed", { addHummed } },       { "setNotes", { setNotes } },
         { "removeNotes", { removeNotes } }, { "quantize", { quantize } },         { "humanize", { humanize } },
@@ -1484,8 +1487,6 @@ namespace
         { "play", { play, Kind::transport } },  { "stop", { stop, Kind::transport } },
         { "seek", { seek, Kind::transport } },  { "preview", { preview, Kind::transport } },
     };
-        { "addTempo", { addTempoChange } }, { "setTempo", { setTempoChange } }, { "removeTempo", { removeTempoChange } },
-        { "addTimeSig", { addTimeSignature } }, { "setTimeSig", { setTimeSignature } }, { "removeTimeSig", { removeTimeSignature } },
 }
 
 bool changesSong (const juce::String& name)
@@ -1512,5 +1513,3 @@ void runCommand (Song& song, const juce::String& name, const juce::var& args)
         song.markChanged();
 }
 }
-        { "addLoop", { addLoop } },
-        { "previewLoop", { previewLoopCommand, Kind::transport } },  { "stopLoopPreview", { stopLoopPreviewCommand, Kind::transport } },

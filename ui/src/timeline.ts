@@ -134,7 +134,7 @@ function tempoStrip() {
   };
 
   song.tempos.forEach((t, i) => {
-    const node = flag('tempo', t.beat, `ΓÖ⌐ = ${Math.round(t.bpm)}`, i === 0,
+    const node = flag('tempo', t.beat, `♩ = ${Math.round(t.bpm)}`, i === 0,
       bpm => send(i === 0 ? 'setSong' : 'setTempo', i === 0 ? { bpm } : { beat: t.beat, bpm }),
       () => send('removeTempo', { beat: t.beat }));
     if (i > 0)
@@ -441,6 +441,10 @@ function clipBox(clip: Clip, track: Track) {
       ...(clip.audio ? [
         [clip.audio.reversed ? 'Play forwards again' : 'Reverse', () => send('setClip', { clip: clip.id, reversed: !clip.audio!.reversed })],
         ['Crossfade with the clip before', () => send('crossfadeClip', { clip: clip.id, length: 0.5 })],
+        [clip.audio.followTempo ? 'Stop following the song tempo' : 'Follow the song tempo', () => send('stretchClip', { clip: clip.id, followTempo: !clip.audio!.followTempo })],
+        ['Pitch up a semitone', () => send('stretchClip', { clip: clip.id, pitch: clip.audio!.pitch + 1 })],
+        ['Pitch down a semitone', () => send('stretchClip', { clip: clip.id, pitch: clip.audio!.pitch - 1 })],
+        ...(clip.audio.pitch !== 0 ? [['Reset pitch', () => send('stretchClip', { clip: clip.id, pitch: 0 })] as [string, () => void]] : []),
       ] as [string, () => void][] : []),
       ['Join picked clips  (J)', clipActions.join],
       ['Delete  (Del)', clipActions.remove],

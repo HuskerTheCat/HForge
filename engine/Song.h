@@ -79,9 +79,9 @@ namespace hforge
         // which turns the take into a clip. Like importAudio it needs the song saved, the take
         // goes into the song's audio folder.
         void startRecording (te::AudioTrack&);
+        int countInBars = 1;                    // bars of clicks before a take starts, 0 for none, 2 at most
         void stopRecording();
         juce::String recordingTrack() const;    // id of the track being recorded, empty when not recording
-        int countInBars = 1;                    // bars of clicks before a take starts, 0 for none, 2 at most
         float micLevel();                       // how loud the microphone got since the last call, in dB (-100 is silent)
 
         // Freezing renders the track's sound (instrument and effects, not volume and pan) to a file in the

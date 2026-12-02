@@ -391,20 +391,6 @@ void addMasterEffect (te::Edit& edit, const juce::String& type, int index)
     addTo (edit, masterChain (edit), type, index);
 }
 
-// index is where it ends up in the chain, 0 is first
-void moveEffect (te::Plugin& effect, int index)
-{
-    auto track = dynamic_cast<te::AudioTrack*> (effect.getOwnerTrack());
-    auto chain = track != nullptr ? chainOf (*track) : masterChain (effect.edit);
-
-    auto& before = effectAt (chain, index, &effect);
-    auto parent = effect.state.getParent();
-    const int from = parent.indexOf (effect.state);
-    const int to = parent.indexOf (before.state);
-    parent.moveChild (from, from < to ? to - 1 : to, &effect.edit.getUndoManager());
-    effect.edit.restartPlayback();    // the engine doesn't notice a reorder by itself
-}
-}
 // Adds saved effects to the end of a track's chain, or the master's when track is null.
 // Each item is { type, settings: { settingId: value } }.
 void addPreset (te::Edit& edit, te::AudioTrack* track, const juce::var& effects)
@@ -424,4 +410,18 @@ void addPreset (te::Edit& edit, te::AudioTrack* track, const juce::var& effects)
             for (auto& s : settings->getProperties())
                 setEffectValue (plugin, s.name.toString(), (float) s.value);
     }
+}
+// index is where it ends up in the chain, 0 is first
+void moveEffect (te::Plugin& effect, int index)
+{
+    auto track = dynamic_cast<te::AudioTrack*> (effect.getOwnerTrack());
+    auto chain = track != nullptr ? chainOf (*track) : masterChain (effect.edit);
+
+    auto& before = effectAt (chain, index, &effect);
+    auto parent = effect.state.getParent();
+    const int from = parent.indexOf (effect.state);
+    const int to = parent.indexOf (before.state);
+    parent.moveChild (from, from < to ? to - 1 : to, &effect.edit.getUndoManager());
+    effect.edit.restartPlayback();    // the engine doesn't notice a reorder by itself
+}
 }
