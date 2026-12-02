@@ -417,3 +417,48 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .strip .send { display: flex; align-items: center; gap: 4px; color: var(--dim); font-size: 10px; }
 
 .pad.next { outline: 2px solid #ff8a1f; outline-offset: -2px; }
+
+/* polish: one place for the look of buttons, menus, focus and scrollbars */
+:root { --hover: #3a3a3f; --radius: 8px; }
+::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+button, select, input { transition: background-color .12s, border-color .12s, color .12s; }
+button:hover:enabled:not(.on):not(.accent) { background: var(--hover); }
+header button:hover:enabled:not(.accent), #rail button:hover:enabled:not(.on) { background: var(--raised); }
+button.accent:hover:enabled, button.on:hover:enabled { filter: brightness(1.1); }
+button:active:enabled { transform: translateY(1px); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=text]:focus, input[type=number]:focus, select:focus { outline: none; border-color: var(--accent); }
+.track-name:focus-visible, .clip-name:focus-visible, .folder-name:focus-visible { outline: none; }
+select { cursor: pointer; }
+input[type=number] { text-align: center; }
+
+/* menus: a clear panel, items that light up under the mouse */
+.menu-items { border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px #000a; }
+.menu-items button { padding: 6px 12px; border-radius: 6px; }
+.menu-items button:hover:enabled { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: transparent; }
+.menu.more .menu-items button { padding: 6px 12px; }
+
+/* top bar and transport: a little more air and a clear time readout */
+header { gap: 6px; }
+header .logo { margin-right: 6px; }
+header > .menu > button, header > button { padding: 5px 12px; }
+.transport { gap: 12px; }
+#clock { padding: 3px 12px; background: var(--bg); border-radius: var(--radius); text-align: center; }
+.group { overflow: hidden; }
+.group button:hover:enabled { background: var(--hover); border-color: transparent; }
+footer input[type=number] { width: 56px; }
+
+/* tabs and headings */
+.tab { padding: 5px 14px; }
+.tab:hover:enabled:not(.on) { color: var(--text); }
+h4 { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+
+/* clips and tracks react when you point at them */
+.clip:hover:not(.dragging) { filter: brightness(1.12); }
+.track-header:hover:not(.lifted) { background: color-mix(in srgb, var(--panel) 85%, #fff); }
+.song-card:hover:enabled { background: var(--raised); }
+.library-item:hover { background: var(--hover); }
+
+/* slim dark scrollbars to match the rest */
+* { scrollbar-width: thin; scrollbar-color: #4a4a50 transparent; }
+
