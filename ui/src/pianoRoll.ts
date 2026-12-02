@@ -25,7 +25,7 @@ function dragged(clip: Clip, grabbed: Note, notes: Note[], mode: 'move' | 'left'
   if (mode === 'move') {
     const shift = clamp(snapped(grabbed.start + beats, view.snapSize) - grabbed.start,
       -Math.min(...notes.map(n => n.start)),
-      contentLength(clip) - Math.max(...notes.map(n => n.start + n.length)));
+      Math.max(0, contentLength(clip) - Math.max(...notes.map(n => n.start + n.length))));    // one already past the end can still go up and down
     const steps = clamp(-Math.round(dy / ROW),
       -Math.min(...notes.map(n => n.pitch)), 127 - Math.max(...notes.map(n => n.pitch)));
     return notes.map(n => ({ ...n, start: n.start + shift, pitch: n.pitch + steps }));

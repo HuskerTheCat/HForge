@@ -67,6 +67,17 @@ function draw() {
 }
 
 listen('state', song => {
+  // Another song: ids start over in every song, so what was picked, folded or resized means nothing now
+  if (view.song && song.loaded !== view.song.loaded) {
+    view.clipId = view.trackId = '';
+    for (const set of [view.clipIds, view.picked, view.collapsed, view.lanesOpen]) set.clear();
+    view.trackHeights.clear();
+    view.extraLanes.clear();
+  }
+  // clips that are gone (undone, deleted) can't stay picked, or Del and Cut would fail on them
+  const ids = new Set(song.tracks.flatMap(t => t.clips.map(c => c.id)));
+  for (const id of view.clipIds) if (!ids.has(id)) view.clipIds.delete(id);
+
   view.song = song;
   if (pickNewTrack && song.tracks.length) {
     newTrackPicked();

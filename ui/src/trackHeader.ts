@@ -89,6 +89,7 @@ function dragToReorder(header: HTMLElement, track: Track) {
       });
       moveTo(track, above.length ? above[above.length - 1].i + 1 : 0);
     });
+    header.focus();     // so Delete removes the track that was just clicked
   };
 }
 
@@ -115,8 +116,12 @@ export const panText = (pan: number) =>
 
 // shows its level in dB while you hover or drag, double-click puts it back to 0 dB
 export function volumeSlider(value: number, commit: (v: number) => void, name = 'Volume') {
-  const input = slider(-60, 6, 0.5, value, '', commit);
-  const label = () => { input.title = `${name}: ${Number(input.value).toFixed(1)} dB (double-click for 0 dB)`; };
+  // all the way down is off, not just quiet
+  const input = slider(-60, 6, 0.5, value, '', v => commit(v <= -60 ? -100 : v));
+  const label = () => {
+    const db = Number(input.value);
+    input.title = `${name}: ${db <= -60 ? 'off' : db.toFixed(1) + ' dB'} (double-click for 0 dB)`;
+  };
   label();
   input.addEventListener('input', label);
   input.ondblclick = () => commit(0);

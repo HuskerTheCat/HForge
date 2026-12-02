@@ -51,7 +51,14 @@ export function showShortcuts() {
     const keys = button(waiting === action.id ? 'Press the new keys' : showCombo(keyOf(action)), () => listenFor(action),
       { className: waiting === action.id ? 'keycap waiting' : 'keycap' });
     const reset = isChanged(action)
-      ? button('Reset', () => { stopListening(); setKey(action, action.key); message = HINT; draw(); }, { className: 'reset', title: `Back to ${showCombo(action.key)}` })
+      ? button('Reset', () => {
+        stopListening();
+        // its old keys may have been given to another shortcut since
+        const other = ACTIONS.find(a => a.id !== action.id && keyOf(a) === action.key);
+        message = other ? `${showCombo(action.key)} is now used for "${other.label}". Change that one first.` : HINT;
+        if (!other) setKey(action, action.key);
+        draw();
+      }, { className: 'reset', title: `Back to ${showCombo(action.key)}` })
       : '';
     return [keys, el('span', {}, action.label, reset)];
   }

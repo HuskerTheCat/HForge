@@ -53,7 +53,9 @@ export function iconButton(picture: Node, title: string, onclick: (e: MouseEvent
 }
 
 // Drag up or down to turn it, double-click to put it back in the middle.
-export function knob(min: number, max: number, value: number, title: string, commit: (v: number) => void) {
+// double-click puts it back to reset, the middle unless said
+export function knob(min: number, max: number, value: number, title: string, commit: (v: number) => void,
+                     reset = (min + max) / 2) {
   const node = el('div', { className: 'knob', title });
   const turn = (v: number) => { node.style.setProperty('--turn', `${((v - min) / (max - min) - 0.5) * 270}deg`); };
   turn(value);
@@ -62,7 +64,7 @@ export function knob(min: number, max: number, value: number, title: string, com
     const at = (dy: number) => Math.max(min, Math.min(max, value - dy * (max - min) / 150));
     drag(e, (_, dy) => turn(at(dy)), (_, dy) => { if (dy) commit(at(dy)); });
   };
-  node.ondblclick = () => commit((min + max) / 2);
+  node.ondblclick = () => commit(reset);
   return node;
 }
 
@@ -70,6 +72,8 @@ export function knob(min: number, max: number, value: number, title: string, com
 export function drag(start: PointerEvent, move: (dx: number, dy: number) => void,
                      end: (dx: number, dy: number, e: PointerEvent) => void) {
   start.preventDefault();
+  // that also stops the focus moving, so a track header focused earlier would take the Delete meant for a clip
+  (document.activeElement as HTMLElement | null)?.blur();
   const onMove = (e: PointerEvent) => move(e.clientX - start.clientX, e.clientY - start.clientY);
   const onUp = (e: PointerEvent) => {
     window.removeEventListener('pointermove', onMove);

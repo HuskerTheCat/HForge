@@ -24,13 +24,13 @@ export function hear(pitch: number) {
   if (track) preview(track.id, [pitch]);
 }
 
-// keeps a note inside the clip and the keyboard
+// Keeps a note inside the clip and the keyboard. A note that runs past the end (after a split, or a
+// clip made shorter) keeps its start, it isn't pushed earlier.
 function fit(clip: Clip, n: Note): Note {
-  const length = Math.min(n.length, contentLength(clip));
   return {
     pitch: Math.max(0, Math.min(127, n.pitch)),
-    start: Math.max(0, Math.min(contentLength(clip) - length, n.start)),
-    length,
+    start: Math.max(0, Math.min(contentLength(clip) - 1 / 16, n.start)),
+    length: Math.max(1 / 16, n.length),
     velocity: n.velocity,
   };
 }
@@ -92,7 +92,8 @@ export function duplicatePicked() {
 export function tool(command: string, args: object = {}) {
   const clip = selectedClip()!;
   if (view.clipIds.size > 1)
-    pickedClips().filter(p => !p.clip.audio).forEach(p => send(command, { clip: p.clip.id, indices: [], ...args }));
+    send('batch', { commands: pickedClips().filter(p => !p.clip.audio)     // one undo for all of them
+      .map(p => ({ command, args: { clip: p.clip.id, indices: [], ...args } })) });
   else send(command, { clip: clip.id, indices: pickedIndices(clip), ...args });
   view.picked.clear();    // the notes moved, the old picks mean nothing now
 }

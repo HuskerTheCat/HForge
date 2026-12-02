@@ -34,8 +34,8 @@ function trackStrip(track: Track) {
   // how much of the track goes to each shared bus, a bus's own track doesn't send
   const sends = track.isReturn ? [] : BUSES.map((bus, i) =>
     el('label', { className: 'send' },
-      knob(0, 1, track.sends[i], `${bus} send: ${Math.round(track.sends[i] * 100)}% (drag up or down)`,
-        amount => send('setSend', { track: track.id, bus: i, amount })),
+      knob(0, 1, track.sends[i], `${bus} send: ${Math.round(track.sends[i] * 100)}% (drag up or down, double-click for none)`,
+        amount => send('setSend', { track: track.id, bus: i, amount }), 0),
       el('small', { textContent: bus.slice(0, 3) })));
 
   return el('div', { className: 'strip' + (view.trackId === track.id ? ' selected' : '') },

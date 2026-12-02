@@ -10,9 +10,11 @@ export function octaveLabel() {
   return `C${view.pianoOctave}`;
 }
 
-export function pianoKey(key: string) {
+// A key held down repeats: it's still the piano's (so S doesn't fall through to Split), it just doesn't play again
+export function pianoKey(key: string, repeat = false) {
   const track = selectedTrack();
   if (view.panel !== 'instrument' || !track || track.audio || isDrums(track)) return false;
+  if (repeat) return key === 'z' || key === 'x' || KEYS.includes(key);
 
   if (key === 'z' || key === 'x') {
     view.pianoOctave = Math.max(0, Math.min(8, view.pianoOctave + (key === 'x' ? 1 : -1)));

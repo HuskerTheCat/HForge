@@ -50,14 +50,17 @@ function songShortcut(id: string | undefined) {
 }
 
 export function onKey(e: KeyboardEvent) {
+  // a box is open over the screen: Esc closes it, and keys don't reach the song behind it
+  const cover = document.querySelector<HTMLElement>('.cover');
+  if (cover) { if (e.key === 'Escape') cover.click(); return; }
   if ((e.target as HTMLElement).matches('input:not([type=range]), select')) return;
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   // arrows on a slider move the slider, not the play line too
   if ((e.target as HTMLElement).matches('input[type=range]') && key.startsWith('arrow')) return;
 
-  if (!ctrl && chordKey(key)) { e.preventDefault(); return; }
-  if (!ctrl && !e.repeat && pianoKey(key)) { e.preventDefault(); return; }
+  if (!ctrl && chordKey(key, e.repeat)) { e.preventDefault(); return; }
+  if (!ctrl && pianoKey(key, e.repeat)) { e.preventDefault(); return; }
 
   // Delete or Backspace with a track header focused removes that track (Ctrl+Z brings it back)
   const header = (e.target as HTMLElement).closest<HTMLElement>('.track-header');

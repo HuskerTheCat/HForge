@@ -51,6 +51,7 @@ export interface Loop { id: string; name: string; group: string; bpm: number }
 
 export interface SongState {
   name: string; unsaved: boolean; saved: boolean; canUndo: boolean; canRedo: boolean;
+  loaded: number;             // goes up each time another song is opened or started
   bpm: number; beatsPerBar: number;
   tempos: { beat: number; bpm: number }[];             // the first one is the song's own
   signatures: { beat: number; numerator: number }[];   // so is the first of these

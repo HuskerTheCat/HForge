@@ -73,9 +73,8 @@ export const clipActions = {
     send('copyClips', { clips: picked.map(p => ({ clip: p.clip.id })) });
   },
   cut() {
-    if (!view.clipIds.size) return;
     clipActions.copy();
-    send('removeClips', { clips: [...view.clipIds].map(clip => ({ clip })) });
+    clipActions.removeClips();
   },
   // the copied clips keep their spacing and land at the play line. Clips from one track go to the
   // picked track, clips from several tracks go back to their own tracks so notes don't end up on the wrong sound
@@ -103,9 +102,15 @@ export const clipActions = {
     selectClip(all[0].id);
     for (const clip of all) view.clipIds.add(clip.id);
   },
+  // Del: the picked notes while editing them, otherwise the picked clips. With the piano roll showing
+  // and no notes picked it does nothing, so a stray Del doesn't throw away the clip being edited.
   remove() {
-    if (!selectedClip()) return;
-    if (editingNotes()) deletePicked();
-    else if (view.panel !== 'roll') send('removeClips', { clips: [...view.clipIds].map(clip => ({ clip })) });
+    if (editingNotes()) return deletePicked();
+    if (view.panel === 'roll' && selectedClip() && !clipTrack()?.audio) return;     // an audio clip's panel shows effects
+    clipActions.removeClips();
+  },
+  removeClips() {
+    const picked = pickedClips();
+    if (picked.length) send('removeClips', { clips: picked.map(p => ({ clip: p.clip.id })) });
   },
 };

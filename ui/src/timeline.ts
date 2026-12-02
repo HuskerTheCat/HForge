@@ -4,10 +4,10 @@ import { automationRows, masterRows } from './automation';
 import { contextMenu, drag, el, iconButton } from './dom';
 import { addFolder, folderRow, hidden } from './folders';
 import { icon } from './icons';
-import { scrub, seek } from './playhead';
+import { HEADER_WIDTH, scrub, seek } from './playhead';
 import { addAudio, addTrack, trackHeader } from './trackHeader';
 import type { Clip, Track } from './types';
-import { barNumber, barStart, clipStep, nearestBar, nextBar, pickedClips, redraw, selectClip, snapToGrid, toggleClip, view } from './view';
+import { barNumber, barStart, clipStep, nearestBar, nextBar, pickedClips, redraw, selectClip, snapped, snapToGrid, toggleClip, view } from './view';
 
 // what the timeline can snap to, in beats (0 = a whole bar)
 const GRIDS: [string, number][] = [['Bar', 0], ['1/4', 1], ['1/8', 0.5], ['1/16', 0.25], ['1/32', 0.125]];
@@ -315,8 +315,9 @@ function fadeDrag(start: PointerEvent, clip: Clip, which: 'fadeIn' | 'fadeOut') 
   const shade = box.querySelector<HTMLElement>('.fade')!;
   const knob = start.target as HTMLElement;
   const side = which === 'fadeIn' ? 'left' : 'right';
+  // a length, so it snaps to the fine grid, not to bar lines counted from the start of the song
   const length = (dx: number) => Math.min(clip.length, Math.max(0,
-    snapToGrid(clip.audio![which] + (which === 'fadeIn' ? dx : -dx) / view.pxPerBeat)));
+    snapped(clip.audio![which] + (which === 'fadeIn' ? dx : -dx) / view.pxPerBeat, view.snapSize)));
 
   drag(start, dx => {
     const width = length(dx) * view.pxPerBeat;
@@ -366,7 +367,7 @@ function clipBox(clip: Clip, track: Track) {
     const lanes = () => [...document.querySelectorAll<HTMLElement>('.lane')];
 
     const grid = clipStep();
-    const newLength = (dx: number) => Math.max(grid, snapToGrid(clip.length + dx / pxPerBeat));
+    const newLength = (dx: number) => Math.max(grid, snapToGrid(clip.start + clip.length + dx / pxPerBeat) - clip.start);   // the end goes on a grid line
     // the left edge can't go past the end. A sound file stops at its start, notes repeat.
     const newTrim = (dx: number) => Math.max(0, clip.audio ? clip.start - clip.offset : 0,
       Math.min(clip.start + clip.length - grid, snapToGrid(clip.start + dx / pxPerBeat)));
@@ -377,10 +378,10 @@ function clipBox(clip: Clip, track: Track) {
     });
     const shift = (dx: number) => Math.max(snapToGrid(clip.start + dx / pxPerBeat) - clip.start,
       -Math.min(...moving.map(m => m.clip.start)));
+    const own = view.song.tracks.indexOf(track);    // now, a new song state mid-drag would make the track unknown
     const tracksDown = (y: number) => {
       const over = laneAt(y);
       if (over < 0) return 0;
-      const own = view.song.tracks.indexOf(track);
       return Math.max(-Math.min(...moving.map(m => m.index)),
         Math.min(over - own, view.song.tracks.length - 1 - Math.max(...moving.map(m => m.index))));
     };
@@ -447,7 +448,7 @@ function clipBox(clip: Clip, track: Track) {
         ...(clip.audio.pitch !== 0 ? [['Reset pitch', () => send('stretchClip', { clip: clip.id, pitch: 0 })] as [string, () => void]] : []),
       ] as [string, () => void][] : []),
       ['Join picked clips  (J)', clipActions.join],
-      ['Delete  (Del)', clipActions.remove],
+      ['Delete  (Del)', clipActions.removeClips],     // picked from the clip's own menu, so the clip goes even with the piano roll open
     ]);
   };
 
@@ -521,9 +522,16 @@ function lane(track: Track, width: number) {
 const foldersAt = (index: number, width: number) =>
   view.song.folders.filter(f => f.at === index).map(f => folderRow(f, width));
 
-export function zoomTimeline(factor: number) {
-  view.pxPerBeat = Math.max(4, Math.min(64, view.pxPerBeat * factor));
+// the beat under the mouse stays under it, or the one at the left edge for the buttons
+export function zoomTimeline(factor: number, mouseX?: number) {
+  const node = document.getElementById('timeline');
+  const before = view.pxPerBeat;
+  view.pxPerBeat = Math.max(4, Math.min(64, before * factor));
+  const x = node && mouseX !== undefined ? Math.max(0, mouseX - node.getBoundingClientRect().left - HEADER_WIDTH) : 0;
+  const beat = ((node?.scrollLeft ?? 0) + x) / before;
   redraw();
+  const after = document.getElementById('timeline');
+  if (after) after.scrollLeft = beat * view.pxPerBeat - x;
 }
 
 export function timeline() {
@@ -561,7 +569,7 @@ export function timeline() {
   // the wheel pans along the song, Shift+wheel scrolls the tracks, Ctrl+wheel zooms
   node.onwheel = e => {
     if (e.deltaX) return;     // a touchpad swipe sideways already pans
-    if (e.ctrlKey) { e.preventDefault(); return zoomTimeline(e.deltaY < 0 ? 1.25 : 0.8); }
+    if (e.ctrlKey) { e.preventDefault(); return zoomTimeline(e.deltaY < 0 ? 1.25 : 0.8, e.clientX); }
     // over the track headers the wheel scrolls up and down the tracks, the normal way
     if ((e.target as HTMLElement).closest('.track-header, .folder-header, .corner')) return;
     e.preventDefault();
