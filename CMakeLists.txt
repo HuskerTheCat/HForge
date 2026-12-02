@@ -121,6 +121,12 @@ target_compile_definitions(HForge PRIVATE
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(HForge PRIVATE hforge_engine hforge_ui juce::juce_gui_extra)
 
+# a fresh Windows has no C++ runtime, so its DLLs go next to HForge.exe and the installer takes them along
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+include(InstallRequiredSystemLibraries)
+add_custom_command(TARGET HForge POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} $<TARGET_FILE_DIR:HForge>)
+
 # two tiny VST3s so the tests have real plugins to load
 function(test_plugin name code is_synth)
     juce_add_plugin(${name}

@@ -22,6 +22,8 @@ Name: desktopicon; Description: "Put a shortcut on the desktop"
 
 [Files]
 Source: "..\build\HForge_artefacts\Release\HForge.exe"; DestDir: "{app}"
+; the C++ runtime the build copies next to the exe, a fresh Windows doesn't have it
+Source: "..\build\HForge_artefacts\Release\*.dll"; DestDir: "{app}"
 Source: "..\instruments\*"; DestDir: "{app}\instruments"; Flags: recursesubdirs
 Source: "..\samples\*"; DestDir: "{app}\samples"; Flags: recursesubdirs
 Source: "..\loops\*"; DestDir: "{app}\loops"; Flags: recursesubdirs skipifsourcedoesntexist
