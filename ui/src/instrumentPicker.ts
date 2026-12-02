@@ -3,6 +3,7 @@ import { button, el, slider } from './dom';
 import { isFavorite, star } from './favorites';
 import { instrumentIcon } from './icons';
 import { octaveLabel } from './pianoKeys';
+import { soundBar } from './soundPresets';
 import type { Instrument } from './types';
 import { redraw, selectedTrack, view } from './view';
 
@@ -137,6 +138,7 @@ export function instrumentPicker() {
       button('Scan for plugins', () => send('scanPlugins'), { className: 'quiet', title: 'Look for VST3 plugins' }),
       button('Plugins folder', () => send('openPluginsFolder'),
         { className: 'quiet', title: 'Drop .vst3 files in there, then scan' })),
+    soundBar(track),
     el('div', { className: 'picker-body' }, categories, list));
   return picker;
 }

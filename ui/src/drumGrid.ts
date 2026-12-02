@@ -1,5 +1,6 @@
 // The click-to-fill grid shown instead of the piano roll on drum tracks.
 import { button, drag, el, slider } from './dom';
+import { patternTools } from './drumPatterns';
 import { addNotes, changePicked, contentLength, hear, pick, removeNotes, swingControl, tool } from './notes';
 import { rollRuler } from './pianoRoll';
 import { drawPlayhead } from './playhead';
@@ -94,6 +95,7 @@ function toolbar(clip: Clip) {
     'Hit strength', slider(1, 127, 1, view.drumVelocity, 'How hard new hits are', v => { view.drumVelocity = v; }),
     button('Humanize', () => tool('humanize'), { title: 'Nudge timing and strength a little' }),
     swingControl(view.drumStep, clip.notes),
+    patternTools(clip),
     el('span', { className: 'hint', textContent:
       'Click to add or remove a hit, drag along a row to fill it. Shift+drag a hit up or down to change its strength.' }));
 }

@@ -415,3 +415,5 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .readout { color: var(--dim); font-size: 11px; }
 .strip .row { display: flex; gap: 4px; }
 .strip .send { display: flex; align-items: center; gap: 4px; color: var(--dim); font-size: 10px; }
+
+.pad.next { outline: 2px solid #ff8a1f; outline-offset: -2px; }

@@ -7,6 +7,10 @@ import { barStart, nextBar, redraw, selectedTrack, view } from './view';
 
 const KEYS = ['q', 'w', 'e', 'r', 'a', 's', 'd', 'f'];
 
+// which pads usually follow each one, so there's always a next chord that sounds right in the key
+const NEXT = [[3, 4, 5], [4, 6, 3], [5, 3, 1], [0, 4, 1], [0, 5, 3], [3, 1, 4], [0, 2, 5], [0, 3, 5]];
+let last = -1;      // the pad played last
+
 function play(chord: Chord) {
   const track = selectedTrack();
   if (track) previewNotes(track.id, chordNotes(chord, view.chordStyle, view.song.beatsPerBar));
@@ -22,10 +26,16 @@ function add(chord: Chord) {
 }
 
 // true if the key was one of the pads. Held down it doesn't play again and again.
+function choose(index: number) {
+  last = index;
+  play(chordsInKey(view.keyRoot, view.minor)[index]);
+  redraw();
+}
+
 export function chordKey(key: string, repeat = false) {
   const index = KEYS.indexOf(key);
   if (view.panel !== 'chords' || index < 0) return false;
-  if (!repeat) play(chordsInKey(view.keyRoot, view.minor)[index]);
+  if (!repeat) choose(index);
   return true;
 }
 
@@ -34,11 +44,12 @@ export function chordsPanel() {
   if (!track) return el('p', { textContent: 'Pick a track first.' });
 
   const pads = chordsInKey(view.keyRoot, view.minor).map((chord, i) => {
-    const pad = el('div', { className: 'pad' },
+    const next = last >= 0 && NEXT[last].includes(i);
+    const pad = el('div', { className: next ? 'pad next' : 'pad', title: next ? 'Sounds good after the last one' : '' },
       el('b', { textContent: chord.name }),
       el('kbd', { textContent: KEYS[i].toUpperCase() }),
-      button('+', () => add(chord), { title: 'Add at the play line', onpointerdown: (e: Event) => e.stopPropagation() }));
-    pad.onpointerdown = () => play(chord);
+      button('+', () => { last = i; add(chord); }, { title: 'Add at the play line', onpointerdown: (e: Event) => e.stopPropagation() }));
+    pad.onpointerdown = () => choose(i);
     return pad;
   });
 
@@ -48,6 +59,8 @@ export function chordsPanel() {
   return el('div', { className: 'chords' },
     el('div', {},
       el('div', { className: 'row' }, keyPicker(), el('span', { className: 'hint', textContent: `on ${track.name}` })),
-      el('div', { className: 'pads' }, ...pads)),
+      el('div', { className: 'pads' }, ...pads),
+      el('p', { className: 'hint', textContent: last < 0 ? 'Play a chord and the ones that follow it well light up.'
+        : `Try next: ${NEXT[last].map(i => chordsInKey(view.keyRoot, view.minor)[i].name).join(', ')}` })),
     el('div', { className: 'styles' }, el('h4', { textContent: 'Playing styles' }), ...styles));
 }
