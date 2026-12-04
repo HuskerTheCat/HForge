@@ -321,6 +321,40 @@ juce::var songState (const Song& song)
                      { "tracks", tracks } });
 }
 
+namespace
+{
+    SynthPlugin* synthOnTrack (Song& song, const juce::String& trackId, te::AudioTrack*& found)
+    {
+        for (auto track : te::getAudioTracks (song.edit()))
+            if (track->itemID.toString() == trackId)
+            {
+                found = track;
+                return dynamic_cast<SynthPlugin*> (instrumentPlugin (*track));
+            }
+
+        return nullptr;
+    }
+}
+
+juce::var synthState (Song& song, const juce::String& trackId)
+{
+    te::AudioTrack* track = nullptr;
+    auto synth = synthOnTrack (song, trackId, track);
+
+    if (synth == nullptr)
+        return {};
+
+    return object ({ { "track", trackId }, { "name", track->getName() }, { "instrument", synth->presetId() },
+                     { "knobs", synth->knobs() }, { "ranges", SynthPlugin::ranges() } });
+}
+
+juce::var synthScope (Song& song, const juce::String& trackId)
+{
+    te::AudioTrack* track = nullptr;
+    auto synth = synthOnTrack (song, trackId, track);
+    return synth != nullptr ? synth->scope() : juce::var();
+}
+
 juce::var transportState (Song& song)
 {
     auto& edit = song.edit();

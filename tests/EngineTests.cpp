@@ -643,6 +643,14 @@ int main (int argc, char** argv)
         const auto wobblyPitch = loud();
         check (wobblyPitch > 0.02f && wobblyPitch < 1.0f, "a pitch wobble is audible and not clipping");
 
+        // what the synth window is given
+        const auto trackId = tracks (song)[0]["id"].toString();
+        const auto window = synthState (song, trackId);
+        check (window["instrument"] == "synth:basic" && near (window["knobs"]["lfoRate"], 6) && near (window["ranges"]["detune"]["max"], 100)
+                 && near (window["ranges"]["attack"]["start"], 0.01), "the synth window gets knobs and their ranges");
+        check (synthScope (song, trackId).size() == 1024, "the synth window gets a line to draw");
+        check (synthState (song, "nobody").isVoid() && synthScope (song, "nobody").isVoid(), "the synth window gets nothing for a track that's gone");
+
         const auto name = juce::String ("Test warm pad");
         run (song, "saveSynth", "{\"track\":" + tr + ",\"name\":\"" + name + "\"}");
         check (tracks (song)[0]["instrument"] == "synth:" + name && synthsFolder().getChildFile (name + ".json").existsAsFile(),

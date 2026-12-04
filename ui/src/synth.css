@@ -1,0 +1,42 @@
+/* the synth maker window, on top of style.css */
+#synth { display: flex; flex-direction: column; gap: 12px; height: 100vh; box-sizing: border-box; padding: 14px; overflow: auto; }
+
+.synth-head { display: flex; align-items: baseline; gap: 10px; }
+.synth-head h1 { margin: 0; font-size: 18px; color: var(--accent); }
+.synth-head span { color: var(--dim); }
+
+.synth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.synth-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; min-width: 0; }
+.synth-box h3 { margin: 0 0 10px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.synth-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.synth-row + .synth-row { margin-top: 12px; }
+.synth-row .synth-row { gap: 6px; margin: 0; }
+.synth-row > label { color: var(--dim); font-size: 11px; }
+
+/* a round dial you drag up and down */
+.dial { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 62px; cursor: ns-resize; touch-action: none; }
+.dial svg { width: 56px; height: 56px; }
+.dial .back { fill: none; stroke: #3a3a3f; stroke-width: 5; stroke-linecap: round; }
+.dial .fill { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.dial .hub { fill: var(--raised); stroke: #55555a; }
+.dial .needle { stroke: #fff; stroke-width: 2.5; stroke-linecap: round; }
+.dial:hover .back { stroke: #4a4a50; }
+.dial b { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.dial small { color: var(--dim); font-size: 10px; }
+
+/* the wave shapes you pick from */
+.shapes { display: flex; gap: 4px; }
+.shapes button { padding: 5px 7px; line-height: 0; }
+.shapes svg { width: 30px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+
+.synth-envelope { width: 100%; height: 76px; }
+.synth-envelope .area { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
+.synth-envelope .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+
+#scope { display: block; width: 100%; height: 130px; background: #111113; border-radius: 8px; }
+
+.synth-save { display: flex; gap: 8px; align-items: center; }
+.synth-save input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; }
+.synth-keys { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+.synth-keys .screen-piano { flex: 1; padding: 0; height: 60px; }
+.synth-keys .screen-piano div.black { margin-bottom: 16px; }

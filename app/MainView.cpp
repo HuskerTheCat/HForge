@@ -143,14 +143,54 @@ Browser::Options MainView::browserOptions()
         .withNativeFunction ("command", [this] (const juce::Array<juce::var>& args, Browser::NativeFunctionCompletion done)
         {
             done (juce::var());
-            const auto command = args[0].toString();
-
-            // play, seek and previews don't change the song, so don't redraw for them
-            if (hforge::changesSong (command))
-                attempt ([&] { handle (command, args[1]); });
-            else
-                report ([&] { hforge::runCommand (song, command, args[1]); });
+            runFromScreen (args[0].toString(), args[1]);
         });
+}
+
+void MainView::runFromScreen (const juce::String& command, const juce::var& args)
+{
+    // play, seek and previews don't change the song, so don't redraw for them
+    if (hforge::changesSong (command))
+        attempt ([&] { handle (command, args); });
+    else
+        report ([&] { hforge::runCommand (song, command, args); });
+}
+
+void MainView::openSynth (const juce::String& track)
+{
+    if (hforge::synthState (song, track).isVoid())
+        throw std::runtime_error ("This track doesn't have the synth");
+
+    if (synthWindow != nullptr)
+    {
+        synthWindow->showTrack (track);
+        synthWindow->toFront (true);
+        return;
+    }
+
+    synthWindow = std::make_unique<SynthWindow> (
+        track,
+        [this] (const juce::String& path) { return resource (path); },
+        [this] (const juce::String& command, const juce::var& args) { runFromScreen (command, args); },
+        // the window can't be deleted from inside its own button, so that waits a moment
+        [safe = juce::Component::SafePointer<MainView> (this)]
+        {
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->synthWindow.reset(); });
+        });
+}
+
+void MainView::sendSynth()
+{
+    if (synthWindow == nullptr)
+        return;
+
+    const auto state = hforge::synthState (song, synthWindow->track());
+
+    if (state.isVoid())
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainView> (this)]
+                                         { if (safe != nullptr) safe->synthWindow.reset(); });
+    else
+        synthWindow->emit ("synth", state);
 }
 
 std::optional<Browser::Resource> MainView::resource (const juce::String& path)
@@ -188,6 +228,9 @@ void MainView::report (const std::function<void()>& action)
     {
         juce::Logger::writeToLog (juce::String ("Error: ") + e.what());
         browser.emitEventIfBrowserIsVisible ("error", juce::String (e.what()));
+
+        if (synthWindow != nullptr)
+            synthWindow->emit ("error", juce::String (e.what()));
     }
 }
 
@@ -206,6 +249,7 @@ void MainView::sendState()
                                                "No audio device is open. Pick one in Settings > Audio.");
 
     browser.emitEventIfBrowserIsVisible ("state", state);
+    sendSynth();
 }
 
 void MainView::sendSongs()
@@ -257,6 +301,15 @@ void MainView::changeSongFolders (const std::function<void (SongFolders&)>& chan
 void MainView::timerCallback()
 {
     browser.emitEventIfBrowserIsVisible ("transport", hforge::transportState (song));
+
+    if (synthWindow != nullptr)
+    {
+        const auto scope = hforge::synthScope (song, synthWindow->track());
+
+        if (! scope.isVoid())
+            synthWindow->emit ("scope", scope);
+    }
+
     autosave();
 }
 
@@ -334,6 +387,7 @@ void MainView::handle (const juce::String& command, const juce::var& args)
     if (command == "useDefaultAudio") return useDefaultAudio();
     if (command == "calibrateMic")   return calibrateMicrophone();
     if (command == "hearNote")       return toggleNoteListener();
+    if (command == "openSynth")      return openSynth (args["track"].toString());
     if (command == "openInstruments") return (void) hforge::instrumentsFolder().startAsProcess();
 
     if (command == "openSamples")

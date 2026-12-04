@@ -96,6 +96,34 @@ juce::var SynthPlugin::knobs() const
     return object;
 }
 
+juce::var SynthPlugin::ranges()
+{
+    auto* all = new juce::DynamicObject();
+
+    for (auto& knob : knobTable)
+    {
+        auto* one = new juce::DynamicObject();
+        one->setProperty ("min", knob.min);
+        one->setProperty ("max", knob.max);
+        one->setProperty ("start", knob.start);
+        all->setProperty (knob.name, juce::var (one));
+    }
+
+    return all;
+}
+
+juce::var SynthPlugin::scope() const
+{
+    const juce::ScopedLock sl (lock);
+    juce::Array<juce::var> points;
+
+    // every other sample is plenty to draw
+    for (int i = 0; i < scopeSize; i += 2)
+        points.add (recent[(scopeAt + i) % scopeSize]);
+
+    return points;
+}
+
 void SynthPlugin::setKnob (const juce::String& name, float value)
 {
     for (int i = 0; i < knobCount; ++i)
@@ -364,6 +392,12 @@ void SynthPlugin::render (juce::AudioBuffer<float>& out, int start, int length)
             if (v.stage == Stage::off)
                 break;
         }
+    }
+
+    for (int i = 0; i < length; ++i)
+    {
+        recent[scopeAt] = out.getSample (0, start + i);
+        scopeAt = (scopeAt + 1) % scopeSize;
     }
 }
 

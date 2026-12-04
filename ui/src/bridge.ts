@@ -1,5 +1,5 @@
 import { getNativeFunction } from 'juce-bridge';
-import type { SavedSong, SongState, TransportState } from './types';
+import type { SavedSong, SongState, SynthState, TransportState } from './types';
 
 const native = getNativeFunction('command');
 
@@ -18,6 +18,7 @@ export function preview(track: string, pitches: number[]) {
 }
 
 type Events = { state: SongState; transport: TransportState; error: string; songs: { folders: string[]; songs: SavedSong[]; templates: string[] }; opened: null;
+  synth: SynthState; scope: number[];     // the synth window: the knobs, and what the synth just played
   humNotes: { notes: { pitch: number; start: number; length: number }[]; snapKey: boolean; grid: number };   // from the mic: pitch is a piano key with a fraction, start and length are in beats
 };
 

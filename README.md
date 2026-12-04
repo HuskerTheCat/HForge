@@ -40,8 +40,9 @@ Other free sounds that work well in there (not in the repo, download them yourse
   points, drag to move, right-click deletes. The switch turns a line off without losing it
 - VST3: install them like normal or drop them in `plugins\`, then Settings > Scan for plugins.
   They show up with the instruments and effects. Save first, a bad plugin can take the app down
-- Basic synth has two oscillators, a sub, a filter sweep and a wobble. "Save synth as…" keeps your
-  version in `synths\` and it shows up under My synths
+- Basic synth has two oscillators, a sub, a filter sweep and a wobble. "Open synth maker" in the
+  Instrument tab gives it its own window with dials and a live line of what it plays. "Save synth as…"
+  keeps your version in `synths\` and it shows up under My synths
 - Want to make your own VST3? The `vst-template` folder is a starter one
 - New effects: arpeggiator, limiter, pitch shifter, vocal tune, vocoder, hall reverb. Audio tracks
   also get a one-click vocal chain

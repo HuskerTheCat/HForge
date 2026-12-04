@@ -96,7 +96,8 @@ endif()
 
 # Screen (TypeScript) -> ui/dist, baked into the app
 set(UI ${CMAKE_SOURCE_DIR}/ui)
-set(UI_OUT ${UI}/dist/index.html ${UI}/dist/app.js ${UI}/dist/style.css)
+set(UI_OUT ${UI}/dist/index.html ${UI}/dist/app.js ${UI}/dist/style.css
+    ${UI}/dist/synth.html ${UI}/dist/synth.js ${UI}/dist/synth.css)
 file(GLOB UI_SOURCES CONFIGURE_DEPENDS ${UI}/src/*)
 if(WIN32)
     set(NPM npm.cmd)
@@ -116,7 +117,7 @@ juce_add_gui_app(HForge
     NEEDS_WEB_BROWSER TRUE
     NEEDS_WEBVIEW2 TRUE
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/hforge-icon.png")
-target_sources(HForge PRIVATE app/Main.cpp app/MainView.cpp app/PluginWindow.cpp app/SongFolders.cpp app/NoteListener.cpp)
+target_sources(HForge PRIVATE app/Main.cpp app/MainView.cpp app/PluginWindow.cpp app/SynthWindow.cpp app/SongFolders.cpp app/NoteListener.cpp)
 target_compile_definitions(HForge PRIVATE
     JUCE_WEB_BROWSER=1
     JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1

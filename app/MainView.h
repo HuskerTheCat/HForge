@@ -4,6 +4,7 @@
 #include "NoteListener.h"
 #include "PluginWindow.h"
 #include "Song.h"
+#include "SynthWindow.h"
 
 class SongFolders;
 
@@ -30,6 +31,9 @@ private:
     void report (const std::function<void()>& action);   // runs it, shows any error
     void attempt (const std::function<void()>&);    // shows any error on screen
     void sendState();
+    void runFromScreen (const juce::String& command, const juce::var& args);   // from the main screen or the synth window
+    void openSynth (const juce::String& track);     // the synth window for a track's synth, throws if it has none
+    void sendSynth();       // the synth's knobs to the synth window, which closes if its track or synth is gone
     void sendSongs();       // every song in the songs folder, newest first, and the home screen folders
     void changeSongFolders (const std::function<void (SongFolders&)>&);     // then sends the list again
     void showAudioSettings();
@@ -51,4 +55,5 @@ private:
     std::unique_ptr<NoteListener> noteListener;             // there while the note popup is open
     std::unique_ptr<juce::FileChooser> chooser;
     juce::uint32 lastAutosave = juce::Time::getMillisecondCounter();
+    std::unique_ptr<SynthWindow> synthWindow;               // there while the synth maker is open, last so it goes first
 };
