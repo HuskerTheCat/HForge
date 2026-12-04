@@ -650,12 +650,41 @@ void MainView::toggleNoteListener()
 
 void MainView::showAudioSettings()
 {
-    auto selector = std::make_unique<juce::AudioDeviceSelectorComponent> (
-        engine->getDeviceManager().deviceManager, 0, 2, 2, 2, false, false, true, false);
-    selector->setSize (500, 450);
+    // juce's device picker can't take an extra "Windows default" entry, so the button sits on top of it
+    struct AudioDialog : juce::Component
+    {
+        AudioDialog (juce::AudioDeviceManager& devices, std::function<void()> useDefault)
+            : selector (devices, 0, 2, 2, 2, false, false, true, false)
+        {
+            windowsDefault.setButtonText ("Use Windows default");
+            windowsDefault.onClick = std::move (useDefault);
+            addAndMakeVisible (windowsDefault);
+            addAndMakeVisible (selector);
+            setSize (500, 490);
+        }
+
+        void resized() override
+        {
+            auto area = getLocalBounds();
+            windowsDefault.setBounds (area.removeFromTop (40).reduced (8, 6));
+            selector.setBounds (area);
+        }
+
+        juce::TextButton windowsDefault;
+        juce::AudioDeviceSelectorComponent selector;
+    };
+
+    auto dialog = std::make_unique<AudioDialog> (engine->getDeviceManager().deviceManager, [this]
+    {
+        try { useDefaultAudio(); }
+        catch (const std::exception& e)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Audio", e.what());
+        }
+    });
 
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (selector.release());
+    options.content.setOwned (dialog.release());
     options.dialogTitle = "Audio settings";
     options.dialogBackgroundColour = juce::Colour (0xff2a2a2c);
     options.launchAsync();
