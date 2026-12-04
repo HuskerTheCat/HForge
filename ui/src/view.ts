@@ -27,6 +27,7 @@ export const view = {
   picked: new Set<string>(),  // selected notes, see noteKey
   clipId: '',                 // the clip you clicked last, the one the piano roll shows
   clipIds: new Set<string>(), // every selected clip, clipId is one of them
+  ghosts: new Set<string>(),  // tracks shown dimmed behind the piano roll's notes
   trackId: '',                // selected track
   panel: '' as Panel,
   panelHeight: 380,

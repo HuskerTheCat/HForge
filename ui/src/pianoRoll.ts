@@ -1,5 +1,6 @@
 // The note grid: drawing, picking, moving and resizing notes with the mouse.
 import { drag, el } from './dom';
+import { ghostNotes } from './layers';
 import { addNotes, changePicked, contentLength, hear, minLength, noteKey, pick, pickedNotes, removeNotes } from './notes';
 import { drawPlayhead, scrub } from './playhead';
 import { rollTools } from './rollTools';
@@ -215,7 +216,7 @@ function noteGrid(clip: Clip, width: number) {
     grid.append(el('div', { className: 'pitch-row' + (isBlack(pitch) ? ' black' : ''), style: `top:${top(pitch)}px` }));
   const playhead = el('div', { id: 'roll-playhead' });
   playhead.dataset.px = String(zoom);
-  grid.append(lines, ...clip.notes.map(n => noteBox(clip, n)), playhead);
+  grid.append(lines, ...ghostNotes(clip, top, ROW), ...clip.notes.map(n => noteBox(clip, n)), playhead);
 
   grid.oncontextmenu = e => e.preventDefault();
   grid.onpointerdown = e => {

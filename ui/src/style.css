@@ -282,6 +282,8 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .bar-line { position: absolute; top: 0; bottom: 0; width: 1px; background: #8a8a90; }
 .note { position: absolute; height: 15px; background: var(--accent); border: 1px solid #8a4a0c; border-radius: 3px; cursor: grab; }
 .note.selected { border: 2px solid #fff; }
+.ghost-note { position: absolute; border-radius: 3px; opacity: 0.35; cursor: pointer; }
+.roll-tools .group button.on { background: var(--accent); color: #1a1a1a; }
 .edge { position: absolute; top: 0; bottom: 0; width: 6px; max-width: 30%; cursor: ew-resize; }
 .edge.left { left: 0; }
 .edge.right { right: 0; }

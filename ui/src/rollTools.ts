@@ -1,6 +1,7 @@
 // The column of note tools beside the piano roll.
 import { button, el, slider } from './dom';
 import { keyPicker } from './keys';
+import { layerList } from './layers';
 import { changePicked, deletePicked, duplicatePicked, minLength, pickedNotes, swingControl, tool } from './notes';
 import type { Clip } from './types';
 import { redraw, view } from './view';
@@ -51,6 +52,8 @@ export function rollTools(clip: Clip) {
     el('p', { className: 'hint', textContent: hints[view.rollTool] }),
     ...(view.clipIds.size > 1 ? [el('p', { className: 'hint', textContent:
       `${view.clipIds.size} clips selected: Quantize, Glue, Snap to key, Arpeggiate, Strum and Humanize run on all of them.` })] : []),
+
+    layerList(clip),
 
     section(none ? 'All notes' : `${picked.length} selected`,
       row('Velocity', velocity),
