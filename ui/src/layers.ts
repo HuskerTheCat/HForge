@@ -2,7 +2,7 @@
 import { button, el } from './dom';
 import { contentLength } from './notes';
 import type { Clip, Track } from './types';
-import { isDrums, redraw, selectClip, view } from './view';
+import { isDrums, redraw, selectClip, selectedClip, view } from './view';
 
 // the clip on this track that overlaps the clip you're editing the most, if any
 function clipUnder(track: Track, clip: Clip): Clip | undefined {
@@ -10,10 +10,14 @@ function clipUnder(track: Track, clip: Clip): Clip | undefined {
   return track.clips.filter(c => !c.audio && overlap(c) > 0).sort((a, b) => overlap(b) - overlap(a))[0];
 }
 
+// switch layers without the roll moving: same pitches, same spot in the song
 function switchTo(track: Track, clip: Clip) {
+  const old = selectedClip()!, roll = document.getElementById('roll-scroll')!;
+  const x = roll.scrollLeft + (old.start - old.offset - (clip.start - clip.offset)) * view.rollZoom, y = roll.scrollTop;
   selectClip(clip.id);
   view.trackId = track.id;
   redraw();
+  document.getElementById('roll-scroll')!.scrollTo(x, y);     // the new roll; the browser keeps x in range
 }
 
 const layerTracks = () => view.song.tracks.filter(t => !t.audio && !isDrums(t));
