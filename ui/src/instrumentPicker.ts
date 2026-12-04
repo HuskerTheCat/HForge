@@ -3,7 +3,6 @@ import { button, el, slider } from './dom';
 import { isFavorite, star } from './favorites';
 import { instrumentIcon } from './icons';
 import { octaveLabel } from './pianoKeys';
-import { soundBar } from './soundPresets';
 import type { Instrument } from './types';
 import { redraw, selectedTrack, view } from './view';
 
@@ -113,31 +112,36 @@ export function instrumentPicker() {
     el('option', { value: '', textContent: 'Whole keyboard' }),
     ...DRUM_ROWS.map(row => el('option', { value: row, textContent: 'Drum: ' + row })));
 
-  picker.append(
-    ...(knobs.length ? [el('div', { className: 'row' }, ...knobs)] : []),
-    ...(synth
-      ? [el('div', { className: 'row' },
-          button('Open synth maker', () => send('openSynth', { track: track.id }),
-            { className: 'accent', title: 'Design the synth in its own window' }))]
-      : []),
-    el('div', { className: 'row' },
-      search,
-      el('small', { textContent: `Play with your keyboard: A to ; (Z and X change octave, now ${octaveLabel()})` }),
-      ...(track.plugin
-        ? [button('Open plugin window', () => send('openPlugin', { plugin: track.plugin }), { className: 'accent' })]
-        : []),
-      button('Open instruments folder', () => send('openInstruments'),
-        { className: 'quiet', title: 'Drop .sf2 files in there, then restart HForge' }),
+  search.title = `Play with your keyboard: A to ; (Z and X change octave, now ${octaveLabel()})`;
+
+  // the rarely used folder and scan links live behind one ⋯ button
+  const more = el('details', { className: 'more' },
+    el('summary', { textContent: '⋯', title: 'Folders, plugins and your own sounds' }),
+    el('div', { className: 'more-menu' },
       el('label', { className: 'shape' }, 'Plays on',
         soundRow,
         button('Add sound…', () => send('addSound', { row: soundRow.value }),
           { className: 'quiet', title: 'Pick a .wav or .mp3 to play from the keyboard or a drum pad' })),
+      button('Open instruments folder', () => send('openInstruments'),
+        { className: 'quiet', title: 'Drop .sf2 files in there, then restart HForge' }),
       button('Open samples folder', () => send('openSamples'),
         { className: 'quiet', title: 'Drop .wav or .mp3 files in there, or a folder of drum sounds named kick, snare...' }),
       button('Scan for plugins', () => send('scanPlugins'), { className: 'quiet', title: 'Look for VST3 plugins' }),
       button('Plugins folder', () => send('openPluginsFolder'),
-        { className: 'quiet', title: 'Drop .vst3 files in there, then scan' })),
-    soundBar(track),
+        { className: 'quiet', title: 'Drop .vst3 files in there, then scan' })));
+
+  picker.append(
+    el('div', { className: 'row' },
+      search,
+      ...knobs,
+      ...(synth
+        ? [button('Open synth maker', () => send('openSynth', { track: track.id }),
+            { className: 'accent', title: 'Design the synth in its own window' })]
+        : []),
+      ...(track.plugin
+        ? [button('Open plugin window', () => send('openPlugin', { plugin: track.plugin }), { className: 'accent' })]
+        : []),
+      more),
     el('div', { className: 'picker-body' }, categories, list));
   return picker;
 }
