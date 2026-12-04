@@ -15,6 +15,9 @@ namespace hforge
     bool isPluginId (const juce::String&);
     te::Plugin::Ptr createPlugin (te::Edit&, const juce::String& id);    // throws
 
+    // set (and saved with the song) on a track or clip the user named by hand, so a new instrument leaves its name alone
+    inline const juce::Identifier nameSetId { "hforgeNameSet" };
+
     // ---- the instrument on a track, either a .sf2 sound or a VST3 ----
     te::Plugin* instrumentPlugin (te::AudioTrack&);
     juce::String instrumentOf (te::Plugin&);            // its id, empty if it isn't an instrument

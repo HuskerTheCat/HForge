@@ -273,8 +273,15 @@ void changeInstrument (te::AudioTrack& track, const juce::String& id)
         keep->deleteFromParent();
     }
 
-    // a track still named after its old sound takes the new name
-    if (track.getName() == oldName)
-        track.setName (instrumentName (track.edit.engine, id));
+    // a track nobody renamed takes the new sound's name, and so do its clips that still carry the old one
+    if (! track.state.getProperty (nameSetId, false) && track.getName() == oldName)
+    {
+        const auto name = instrumentName (track.edit.engine, id);
+        track.setName (name);
+
+        for (auto* clip : track.getClips())
+            if (! clip->state.getProperty (nameSetId, false) && clip->getName() == oldName)
+                clip->setName (name);
+    }
 }
 }

@@ -355,7 +355,12 @@ namespace
         auto& track = findTrack (song, a);
         auto mixer = track.getVolumePlugin();
 
-        if (a.hasProperty ("name"))   track.setName (a["name"].toString());
+        if (a.hasProperty ("name"))
+        {
+            track.setName (a["name"].toString());
+            track.state.setProperty (nameSetId, true, &song.edit().getUndoManager());
+        }
+
         if (a.hasProperty ("color"))  track.setColour (colourFrom (a["color"].toString()));
         if (a.hasProperty ("mute"))   track.setMute ((bool) a["mute"]);
         if (a.hasProperty ("solo"))   track.setSolo ((bool) a["solo"]);
@@ -912,7 +917,11 @@ namespace
     {
         auto& clip = findClip (song, a);
 
-        if (a.hasProperty ("name")) clip.setName (a["name"].toString());
+        if (a.hasProperty ("name"))
+        {
+            clip.setName (a["name"].toString());
+            clip.state.setProperty (nameSetId, true, &song.edit().getUndoManager());
+        }
 
         if (a.hasProperty ("fadeIn") || a.hasProperty ("fadeOut") || a.hasProperty ("reversed"))
         {

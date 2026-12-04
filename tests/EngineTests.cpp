@@ -169,6 +169,23 @@ int main (int argc, char** argv)
     const auto track = q (tracks (song)[0]["id"]);
     check (tracks (song).size() == 1 && tracks (song)[0]["instrument"] == organ, "add track");
 
+    {
+        // a track and its clips are named after the instrument until the user renames them
+        const auto other = instruments()[organ == instruments()[0].id ? 1 : 0].id;
+        run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
+        const auto named = q (tracks (song)[1]["id"]);
+        run (song, "addClip", "{\"track\":" + named + ",\"start\":0,\"length\":4}");
+        run (song, "setTrack", "{\"track\":" + named + ",\"instrument\":\"" + other + "\"}");
+        check (tracks (song)[1]["name"] != tracks (song)[0]["name"] && clips (song, 1)[0]["name"] == tracks (song)[1]["name"],
+               "track and clip follow a new instrument");
+
+        run (song, "setClip", "{\"clip\":" + q (clips (song, 1)[0]["id"]) + ",\"name\":\"Verse\"}");
+        run (song, "setTrack", "{\"track\":" + named + ",\"name\":\"Lead\"}");
+        run (song, "setTrack", "{\"track\":" + named + ",\"instrument\":\"" + organ + "\"}");
+        check (tracks (song)[1]["name"] == "Lead" && clips (song, 1)[0]["name"] == "Verse", "renamed track and clip keep their names");
+        run (song, "removeTrack", "{\"track\":" + named + "}");
+    }
+
     run (song, "addClip", "{\"track\":" + track + ",\"start\":0,\"length\":4}");
     auto clip = q (clips (song, 0)[0]["id"]);
     run (song, "addNotes", "{\"clip\":" + clip + ",\"notes\":[{\"pitch\":60,\"start\":0.1,\"length\":1,\"velocity\":100}]}");
