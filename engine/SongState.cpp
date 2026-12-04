@@ -10,6 +10,7 @@
 #include "Samples.h"
 #include "SoundFontPlugin.h"
 #include "SynthPlugin.h"
+#include "Synths.h"
 
 namespace hforge
 {
@@ -240,6 +241,10 @@ juce::var songState (const Song& song)
 
     sounds.add (object ({ { "id", synthId }, { "name", "Basic synth" }, { "font", "Built-in" },
                           { "bank", 0 }, { "number", -1 } }));
+
+    for (auto& s : savedSynths())
+        sounds.add (object ({ { "id", s.id }, { "name", s.name }, { "font", "Synths" },
+                              { "bank", 0 }, { "number", -1 } }));
 
     for (auto& s : samples())
         sounds.add (object ({ { "id", s.id }, { "name", s.name }, { "font", "Samples" },

@@ -4,6 +4,7 @@
 #include "Samples.h"
 #include "SoundFontPlugin.h"
 #include "SynthPlugin.h"
+#include "Synths.h"
 #include "Fx.h"
 
 namespace hforge
@@ -142,8 +143,8 @@ juce::String instrumentOf (te::Plugin& plugin)
     if (auto synth = dynamic_cast<SoundFontPlugin*> (&plugin))
         return synth->instrumentId();
 
-    if (dynamic_cast<SynthPlugin*> (&plugin))
-        return synthId;
+    if (auto basic = dynamic_cast<SynthPlugin*> (&plugin))
+        return basic->presetId();
 
     return plugin.state[instrumentProperty].toString();
 }
@@ -159,8 +160,17 @@ te::Plugin* instrumentPlugin (te::AudioTrack& track)
 
 juce::String instrumentName (te::Engine& engine, const juce::String& id)
 {
-    if (isSynthId (id))
+    if (id == synthId)
         return "Basic synth";
+
+    if (isSynthId (id))
+    {
+        for (auto& s : savedSynths())
+            if (s.id == id)
+                return s.name;
+
+        return {};
+    }
 
     if (isPluginId (id))
     {
@@ -206,10 +216,19 @@ void addInstrument (te::AudioTrack& track, const juce::String& id)
 
     if (isSynthId (id))
     {
+        const auto knobs = id == synthId ? juce::var() : savedSynthKnobs (id);     // check before making anything
         auto synth = edit.getPluginCache().createNewPlugin (SynthPlugin::xmlTypeName, {});
 
         if (synth == nullptr)
             fail ("Couldn't make the synth");
+
+        auto& basic = dynamic_cast<SynthPlugin&> (*synth);
+
+        if (id != synthId)
+        {
+            basic.setKnobs (knobs);
+            basic.setPresetId (id);
+        }
 
         track.pluginList.insertPlugin (synth, first, nullptr);
         return;

@@ -6,18 +6,28 @@ const char* SynthPlugin::xmlTypeName = "hforgeSynth";
 
 namespace
 {
-    struct Knob { const char* name; float min, max, start; };
+    // steps is for the knobs that pick one thing (a wave, pitch or filter), they only sit on whole numbers
+    struct Knob { const char* name; float min, max, start; bool steps; };
 
     // wave is 0 sine, 1 saw, 2 square, 3 triangle. Brightness is the filter, 0 is dull and 1 is wide open.
-    enum { wave, attack, decay, sustain, release, brightness, resonance };
+    // Oscillator 2 (wave2, detune in cents, mix2) and the sub (an octave down) are off until you turn them up.
+    // The filter envelope opens the filter on every note and closes it over filterDecay seconds.
+    // The wobble (lfoRate in Hz, lfoDepth) moves the pitch (lfoTarget 0) or the filter (lfoTarget 1).
+    enum { wave, attack, decay, sustain, release, brightness, resonance,
+           wave2, detune, mix2, sub, filterEnv, filterDecay, lfoRate, lfoDepth, lfoTarget };
 
-    constexpr Knob knobTable[] = { { "wave", 0, 3, 1 },         { "attack", 0, 2, 0.01f },  { "decay", 0, 4, 0.2f },
-                                   { "sustain", 0, 1, 0.7f },   { "release", 0, 4, 0.3f },
-                                   { "brightness", 0, 1, 0.8f }, { "resonance", 0, 1, 0.1f } };
+    constexpr Knob knobTable[] = { { "wave", 0, 3, 1, true },         { "attack", 0, 2, 0.01f, false },  { "decay", 0, 4, 0.2f, false },
+                                   { "sustain", 0, 1, 0.7f, false },  { "release", 0, 4, 0.3f, false },
+                                   { "brightness", 0, 1, 0.8f, false }, { "resonance", 0, 1, 0.1f, false },
+                                   { "wave2", 0, 3, 1, true },        { "detune", 0, 100, 10, false },   { "mix2", 0, 1, 0, false },
+                                   { "sub", 0, 1, 0, false },         { "filterEnv", 0, 1, 0, false },   { "filterDecay", 0, 4, 0.3f, false },
+                                   { "lfoRate", 0, 20, 5, false },    { "lfoDepth", 0, 1, 0, false },    { "lfoTarget", 0, 1, 1, true } };
 
     constexpr float minTime = 0.002f;       // seconds, so an envelope of 0 doesn't click or divide by zero
     constexpr float voiceGain = 0.25f;
     constexpr float lowestHz = 100.0f, highestHz = 20000.0f;
+    constexpr float lfoPitchSemitones = 2.0f;       // how far the wobble moves the pitch at full depth
+    constexpr float lfoFilterReach = 0.5f;          // and how far along the brightness knob it moves the filter
 
     // takes the harsh edge off a saw or square's jump
     float polyBlep (float t, float step)
@@ -35,6 +45,28 @@ namespace
         }
 
         return 0.0f;
+    }
+
+    // one point of a wave, then the phase moves on
+    float oscillator (int shape, float& phase, float step)
+    {
+        float out = 0.0f;
+
+        switch (shape)
+        {
+            case 0:  out = std::sin (juce::MathConstants<float>::twoPi * phase); break;
+            case 1:  out = 2.0f * phase - 1.0f - polyBlep (phase, step); break;
+            case 2:  out = (phase < 0.5f ? 1.0f : -1.0f) + polyBlep (phase, step)
+                             - polyBlep (std::fmod (phase + 0.5f, 1.0f), step); break;
+            default: out = 4.0f * std::abs (phase - 0.5f) - 1.0f; break;
+        }
+
+        phase += step;
+
+        if (phase >= 1.0f)
+            phase -= 1.0f;
+
+        return out;
     }
 }
 
@@ -71,12 +103,41 @@ void SynthPlugin::setKnob (const juce::String& name, float value)
         if (name == knobTable[i].name)
         {
             value = juce::jlimit (knobTable[i].min, knobTable[i].max, value);
-            saved[i].setValue (i == wave ? std::round (value) : value, getUndoManager());
+            saved[i].setValue (knobTable[i].steps ? std::round (value) : value, getUndoManager());
             return;
         }
     }
 
     throw std::runtime_error (("The synth has no knob called " + name).toStdString());
+}
+
+void SynthPlugin::setKnobs (const juce::var& named)
+{
+    auto* object = named.getDynamicObject();
+
+    if (object == nullptr)
+        throw std::runtime_error ("The synth's knobs have to be a list of names and numbers");
+
+    for (auto& knob : object->getProperties())
+        setKnob (knob.name.toString(), (float) knob.value);
+}
+
+juce::String SynthPlugin::presetId() const
+{
+    const auto id = state["preset"].toString();
+    return id.isEmpty() ? synthId : id;
+}
+
+void SynthPlugin::setPresetId (const juce::String& id)
+{
+    state.setProperty ("preset", id == synthId ? juce::String() : id, getUndoManager());
+}
+
+float SynthPlugin::cutoffG (float position) const
+{
+    // a low-pass filter, brightness sweeps it up from 100 Hz to 20 kHz
+    const auto hz = juce::jmin (lowestHz * std::pow (highestHz / lowestHz, position), (float) rate * 0.45f);
+    return std::tan (juce::MathConstants<float>::pi * hz / (float) rate);
 }
 
 void SynthPlugin::applyKnobs()
@@ -86,10 +147,9 @@ void SynthPlugin::applyKnobs()
     for (int i = 0; i < knobCount; ++i)
         live[i] = saved[i].get();
 
-    // a low-pass filter, brightness sweeps it up from 100 Hz to 20 kHz
-    const auto hz = juce::jmin (lowestHz * std::pow (highestHz / lowestHz, live[brightness]), (float) rate * 0.45f);
-    filterG = std::tan (juce::MathConstants<float>::pi * hz / (float) rate);
+    filterG = cutoffG (live[brightness]);
     filterK = 1.0f / (0.7f + live[resonance] * 9.0f);
+    detuneRatio = std::pow (2.0f, live[detune] / 1200.0f);
 }
 
 void SynthPlugin::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
@@ -179,25 +239,23 @@ void SynthPlugin::handle (const juce::MidiMessage& m)
     else if (m.isAllSoundOff())                     for (auto& v : voices) v = {};
 }
 
-float SynthPlugin::oscillator (Voice& v) const
+// the voice's sound for one sample: oscillator 1, oscillator 2 and the sub, lfo is the wobble from -1 to 1
+float SynthPlugin::oscillators (Voice& v, float lfo) const
 {
-    float out = 0.0f;
+    auto step = v.step;
 
-    switch ((int) live[wave])
-    {
-        case 0:  out = std::sin (juce::MathConstants<float>::twoPi * v.phase); break;
-        case 1:  out = 2.0f * v.phase - 1.0f - polyBlep (v.phase, v.step); break;
-        case 2:  out = (v.phase < 0.5f ? 1.0f : -1.0f) + polyBlep (v.phase, v.step)
-                         - polyBlep (std::fmod (v.phase + 0.5f, 1.0f), v.step); break;
-        default: out = 4.0f * std::abs (v.phase - 0.5f) - 1.0f; break;
-    }
+    if ((int) live[lfoTarget] == 0)
+        step *= std::pow (2.0f, lfo * live[lfoDepth] * lfoPitchSemitones / 12.0f);
 
-    v.phase += v.step;
+    auto out = oscillator ((int) live[wave], v.phase, step);
 
-    if (v.phase >= 1.0f)
-        v.phase -= 1.0f;
+    if (live[mix2] > 0.0f)
+        out += live[mix2] * oscillator ((int) live[wave2], v.phase2, step * detuneRatio);
 
-    return out;
+    if (live[sub] > 0.0f)
+        out += live[sub] * oscillator (0, v.subPhase, step * 0.5f);
+
+    return out / (1.0f + live[mix2] + live[sub]);
 }
 
 float SynthPlugin::envelope (Voice& v) const
@@ -246,11 +304,11 @@ float SynthPlugin::envelope (Voice& v) const
 }
 
 // a state variable filter, it stays steady however far the knob is turned
-float SynthPlugin::filter (Voice& v, float input) const
+float SynthPlugin::filter (Voice& v, float input, float g) const
 {
-    const auto a1 = 1.0f / (1.0f + filterG * (filterG + filterK));
-    const auto a2 = filterG * a1;
-    const auto a3 = filterG * a2;
+    const auto a1 = 1.0f / (1.0f + g * (g + filterK));
+    const auto a2 = g * a1;
+    const auto a3 = g * a2;
     const auto v3 = input - v.low2;
     const auto band = a1 * v.low1 + a2 * v3;
     const auto low = v.low2 + a2 * v.low1 + a3 * v3;
@@ -262,6 +320,9 @@ float SynthPlugin::filter (Voice& v, float input) const
 
 void SynthPlugin::render (juce::AudioBuffer<float>& out, int start, int length)
 {
+    const auto wobbling = live[lfoDepth] > 0.0f;
+    const auto filterMoves = live[filterEnv] > 0.0f || (wobbling && (int) live[lfoTarget] == 1);
+
     for (auto& v : voices)
     {
         if (v.stage == Stage::off)
@@ -270,7 +331,32 @@ void SynthPlugin::render (juce::AudioBuffer<float>& out, int start, int length)
         for (int i = 0; i < length; ++i)
         {
             const auto level = envelope (v);
-            const auto sample = filter (v, oscillator (v)) * level * v.velocity * voiceGain;
+            auto lfo = 0.0f;
+
+            if (wobbling)
+            {
+                lfo = std::sin (juce::MathConstants<float>::twoPi * v.lfoPhase);
+                v.lfoPhase += live[lfoRate] / (float) rate;
+
+                if (v.lfoPhase >= 1.0f)
+                    v.lfoPhase -= 1.0f;
+            }
+
+            // the filter only gets worked out again for every sample when something moves it
+            auto g = filterG;
+
+            if (filterMoves)
+            {
+                auto position = live[brightness] + live[filterEnv] * v.filterLevel;
+
+                if ((int) live[lfoTarget] == 1)
+                    position += lfo * live[lfoDepth] * lfoFilterReach;
+
+                g = cutoffG (juce::jlimit (0.0f, 1.0f, position));
+                v.filterLevel = std::max (0.0f, v.filterLevel - 1.0f / (std::max (live[filterDecay], minTime) * (float) rate));
+            }
+
+            const auto sample = filter (v, oscillators (v, lfo), g) * level * v.velocity * voiceGain;
 
             for (int channel = 0; channel < std::min (2, out.getNumChannels()); ++channel)
                 out.addSample (channel, start + i, sample);

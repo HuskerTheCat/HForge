@@ -1,6 +1,6 @@
 # usage: cmake -DOUT=<exe folder> -DSRC=<repo folder> -P linkData.cmake
 # links the repo's data folders next to a dev build of the exe
-foreach(dir instruments samples loops plugins lib)
+foreach(dir instruments samples synths loops plugins lib)
     if(NOT IS_DIRECTORY ${OUT}/${dir})
         file(MAKE_DIRECTORY ${SRC}/${dir})
         file(TO_NATIVE_PATH ${OUT}/${dir} link)

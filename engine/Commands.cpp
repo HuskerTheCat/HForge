@@ -10,6 +10,7 @@
 #include "SongState.h"
 #include "SoundFontPlugin.h"
 #include "SynthPlugin.h"
+#include "Synths.h"
 
 namespace hforge
 {
@@ -392,6 +393,17 @@ namespace
         if (a.hasProperty ("attack"))      font->setAttack ((float) num (a, "attack"));
         if (a.hasProperty ("release"))     font->setRelease ((float) num (a, "release"));
         if (a.hasProperty ("brightness"))  font->setBrightness ((float) num (a, "brightness"));
+    }
+
+    // keeps the track's synth in the synths folder under a name, and the track now plays that saved synth
+    void saveSynthAs (Song& song, const juce::var& a)
+    {
+        auto synth = dynamic_cast<SynthPlugin*> (instrumentPlugin (findTrack (song, a)));
+
+        if (synth == nullptr)
+            fail ("This track's instrument isn't the synth");
+
+        synth->setPresetId (saveSynth (need (a, "name").toString(), synth->knobs()));
     }
 
     void setSend (Song& song, const juce::var& a)
@@ -1576,6 +1588,7 @@ namespace
     {
         { "addTrack", { addTrack } },       { "removeTrack", { removeTrack } },   { "setTrack", { setTrack } },
         { "setSend", { setSend } },         { "setSound", { setSound } },
+        { "saveSynth", { saveSynthAs } },
         { "moveTrack", { moveTrack } },     { "duplicateTrack", { duplicateTrack } },
         { "addFolder", { addFolder } },     { "setFolder", { setFolder } },       { "removeFolder", { removeFolder } },
         { "moveFolder", { moveFolder } },

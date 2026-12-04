@@ -8,6 +8,7 @@
 #include "PitchDetector.h"
 #include "Plugins.h"
 #include "Samples.h"
+#include "Synths.h"
 #include "SongState.h"
 #include <iostream>
 
@@ -615,6 +616,55 @@ int main (int argc, char** argv)
         check (tracks (song)[0]["instrument"] == "synth:basic", "undo brings the synth back");
     }
 
+    // the synth's second oscillator, sub, filter sweep and wobble, and keeping a synth under a name
+    {
+        song.createNew();
+        run (song, "addTrack", "{\"instrument\":\"synth:basic\"}");
+        const auto tr = q (tracks (song)[0]["id"]);
+        run (song, "addClip", "{\"track\":" + tr + ",\"start\":0,\"length\":4}");
+        run (song, "addNotes", "{\"clip\":" + q (clips (song, 0)[0]["id"])
+               + ",\"notes\":[{\"pitch\":60,\"start\":0,\"length\":2,\"velocity\":110}]}");
+        auto loud = [&]
+        {
+            const auto out = dir.getChildFile ("synth2.wav");
+            song.exportWav (out);
+            return peak (out);
+        };
+
+        check (near (tracks (song)[0]["sound"]["mix2"], 0) && near (tracks (song)[0]["sound"]["sub"], 0)
+                 && near (tracks (song)[0]["sound"]["lfoDepth"], 0), "the new knobs start switched off");
+        run (song, "setSound", "{\"track\":" + tr + ",\"wave2\":2.7}");
+        check (near (tracks (song)[0]["sound"]["wave2"], 3), "a wave knob sits on a whole number");
+
+        run (song, "setSound", "{\"track\":" + tr + ",\"mix2\":1,\"detune\":20,\"sub\":1,\"filterEnv\":1,\"lfoDepth\":1,\"lfoRate\":6}");
+        const auto busy = loud();
+        check (busy > 0.02f && busy < 1.0f, "every new knob on is audible and not clipping");
+        run (song, "setSound", "{\"track\":" + tr + ",\"lfoTarget\":0}");
+        const auto wobblyPitch = loud();
+        check (wobblyPitch > 0.02f && wobblyPitch < 1.0f, "a pitch wobble is audible and not clipping");
+
+        const auto name = juce::String ("Test warm pad");
+        run (song, "saveSynth", "{\"track\":" + tr + ",\"name\":\"" + name + "\"}");
+        check (tracks (song)[0]["instrument"] == "synth:" + name && synthsFolder().getChildFile (name + ".json").existsAsFile(),
+               "saving a synth writes its file and the track plays it");
+        check (findSavedSynth ("synth:" + name).name == name, "the saved synth is listed");
+        check (throws ([&] { run (song, "saveSynth", "{\"track\":" + tr + ",\"name\":\"Basic\"}"); }),
+               "the plain synth's name can't be taken");
+        check (throws ([&] { run (song, "saveSynth", "{\"track\":" + tr + ",\"name\":\"  \"}"); }), "a saved synth needs a name");
+
+        run (song, "addTrack", "{\"instrument\":\"synth:" + name + "\"}");
+        check (tracks (song)[1]["instrument"] == "synth:" + name && tracks (song)[1]["name"] == name
+                 && near (tracks (song)[1]["sound"]["mix2"], 1) && near (tracks (song)[1]["sound"]["detune"], 20)
+                 && near (tracks (song)[1]["sound"]["lfoTarget"], 0), "a new track with the saved synth has its knobs");
+
+        run (song, "setTrack", "{\"track\":" + q (tracks (song)[1]["id"]) + ",\"instrument\":\"synth:basic\"}");
+        check (tracks (song)[1]["instrument"] == "synth:basic" && near (tracks (song)[1]["sound"]["mix2"], 0),
+               "swapping to the plain synth gives its default knobs");
+        check (throws ([&] { run (song, "addTrack", "{\"instrument\":\"synth:Nope\"}"); }), "a synth that isn't saved errors");
+
+        synthsFolder().getChildFile (name + ".json").deleteFile();
+    }
+
     // chords go into one growing clip
     song.createNew();
     run (song, "addTrack", "{\"instrument\":\"" + organ + "\"}");
@@ -1031,7 +1081,7 @@ int main (int argc, char** argv)
     check (knownPlugins (*engine, true).size() == 1 && knownPlugins (*engine, false).size() == 1, "one synth and one effect found");
     const auto synthId = pluginId (knownPlugins (*engine, true)[0]);
     const auto gainId = pluginId (knownPlugins (*engine, false)[0]);
-    check (songState (song)["instruments"].size() == (int) (instruments().size() + samples().size()) + 2
+    check (songState (song)["instruments"].size() == (int) (instruments().size() + savedSynths().size() + samples().size()) + 2
              && songState (song)["effectTypes"].size() == 51, "plugins show up in the lists");
 
     {
