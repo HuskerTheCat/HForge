@@ -25,6 +25,7 @@ const PATHS = {
   redo: '<path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/>',
   record: '<circle cx="12" cy="12" r="6" fill="currentColor"/>',
   down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  synth: '<circle cx="12" cy="12" r="7"/><path d="M12 12V6.5M6.2 19.5l1.2-1.2M17.8 19.5l-1.2-1.2"/>',
 };
 
 // One per built in effect, by the name the effects library shows

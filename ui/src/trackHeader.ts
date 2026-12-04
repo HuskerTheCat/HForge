@@ -169,6 +169,8 @@ export function trackHeader(track: Track) {
         moreMenu(track)),
       el('div', { className: 'row' },
         ...(track.audio ? [recordButton(track)] : []),
+        ...(track.instrument.startsWith('synth:')
+          ? [iconButton(icon('synth'), 'Synth maker', () => send('openSynth', { track: track.id }))] : []),
         toggle('mute', 'Mute', track.mute, () => set({ mute: !track.mute })),
         toggle('solo', 'Solo', track.solo, () => set({ solo: !track.solo })),
         toggle('line', 'Automation', view.lanesOpen.has(track.id), lanes),
