@@ -127,6 +127,6 @@ export function drumGrid(clip: Clip) {
     toolbar(clip),
     el('div', { id: 'roll-scroll' },
       el('div', { className: 'roll-top' }, el('div', { className: 'drum-corner' }),
-        rollRuler(clip, columns * CELL, zoom)),
+        rollRuler(columns * CELL, zoom, clip.start - clip.offset, contentLength(clip))),
       el('div', { className: 'roll-body' }, names, grid)));
 }

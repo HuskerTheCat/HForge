@@ -5,6 +5,7 @@ import { effectsLibrary } from './effects';
 import { home } from './home';
 import { drawMeters } from './meters';
 import { activeTab, panel } from './panel';
+import { rollSpan } from './layers';
 import { homeScroll } from './pianoRoll';
 import { drawPlayhead, follow } from './playhead';
 import { sideRail } from './sideRail';
@@ -21,6 +22,7 @@ const banner = el('div', { id: 'error', hidden: true, onclick: () => { banner.hi
 document.body.append(banner);
 
 let rollClip = '';      // which clip the piano roll was last drawn for
+let rollOrigin = 0;     // and the song beat at its left edge
 
 const scrollOf = (id: string) => {
   const node = document.getElementById(id);
@@ -60,8 +62,13 @@ function draw() {
 
   const clip = selectedClip();
   const rollShown = !!document.getElementById('roll-scroll') && !!clip;
-  if (rollShown)
-    restore('roll-scroll', rollClip === clip!.id ? rollAt : { x: 0, y: isDrums(clipTrack()) ? 0 : homeScroll(clip!) });
+  if (rollShown) {
+    const drums = isDrums(clipTrack()), own = clip!.start - clip!.offset;
+    const origin = drums ? own : rollSpan(clip!).origin;     // layers can move the left edge, keep the same spot in view
+    restore('roll-scroll', rollClip === clip!.id ? { x: rollAt.x + (rollOrigin - origin) * view.rollZoom, y: rollAt.y }
+      : { x: (own - origin) * view.rollZoom, y: drums ? 0 : homeScroll(clip!) });
+    rollOrigin = origin;
+  }
   rollClip = rollShown ? clip!.id : '';
   drawPlayhead();
 }

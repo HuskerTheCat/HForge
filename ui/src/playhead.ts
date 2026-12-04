@@ -43,9 +43,13 @@ export function drawPlayhead() {
   if (rulerHead) rulerHead.style.left = `${view.beat * view.pxPerBeat}px`;
   const rollHead = document.getElementById('roll-playhead');
   if (rollHead) {
-    const at = beatInClip();
+    const { px, lead, origin, length } = rollHead.dataset;
+    let at = beatInClip(), from = Number(lead ?? 0);
+    // with layers the roll reaches past the clip, there the line follows the song
+    if (at < 0 && origin && view.beat >= Number(origin) && view.beat < Number(origin) + Number(length))
+      [at, from] = [view.beat - Number(origin), 0];
     rollHead.hidden = at < 0;
-    rollHead.style.left = `${at * Number(rollHead.dataset.px)}px`;
+    rollHead.style.left = `${from + at * Number(px)}px`;
   }
   document.getElementById('play')?.classList.toggle('on', view.playing);
 }

@@ -1,6 +1,6 @@
 // The note grid: drawing, picking, moving and resizing notes with the mouse.
 import { drag, el } from './dom';
-import { ghostNotes } from './layers';
+import { ghostNotes, rollSpan } from './layers';
 import { addNotes, changePicked, contentLength, hear, minLength, noteKey, pick, pickedNotes, removeNotes } from './notes';
 import { drawPlayhead, scrub } from './playhead';
 import { rollTools } from './rollTools';
@@ -13,8 +13,12 @@ const isBlack = (pitch: number) => NAMES[pitch % 12].includes('#');
 const top = (pitch: number) => (127 - pitch) * ROW;
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
+// pixels from the left of the grid to beat 0 of the clip you're editing; more than 0 when a layer starts earlier
+let lead = 0;
+const noteX = (beat: number) => lead + beat * view.rollZoom;
+
 function place(node: HTMLElement, n: Note) {
-  node.style.left = `${n.start * view.rollZoom}px`;
+  node.style.left = `${noteX(n.start)}px`;
   node.style.width = `${Math.max(3, n.length * view.rollZoom - 1)}px`;
   node.style.top = `${top(n.pitch)}px`;
 }
@@ -147,7 +151,7 @@ function boxSelect(grid: HTMLElement, clip: Clip, e: PointerEvent) {
   const inside = (dx: number, dy: number) => {
     const [l, r] = [x, x + dx].sort((a, b) => a - b), [t, b] = [y, y + dy].sort((a, c) => a - c);
     Object.assign(box.style, { left: `${l}px`, top: `${t}px`, width: `${r - l}px`, height: `${b - t}px` });
-    return clip.notes.filter(n => n.start * view.rollZoom < r && (n.start + n.length) * view.rollZoom > l
+    return clip.notes.filter(n => noteX(n.start) < r && noteX(n.start + n.length) > l
       && top(n.pitch) < b && top(n.pitch) + ROW > t);
   };
   drag(e, (dx, dy) => { inside(dx, dy); }, (dx, dy) => { pick(inside(dx, dy)); redraw(); });
@@ -156,11 +160,12 @@ function boxSelect(grid: HTMLElement, clip: Clip, e: PointerEvent) {
 // Press on empty space to make a note, keep dragging to set how long it is.
 function drawNote(grid: HTMLElement, clip: Clip, e: PointerEvent) {
   const area = grid.getBoundingClientRect();
-  const x = (e.clientX - area.left) / view.rollZoom;
+  const x = (e.clientX - area.left - lead) / view.rollZoom;
+  if (x < 0 || x >= contentLength(clip)) return;     // another layer's stretch of the song
   const start = view.snap ? Math.floor(x / view.snapSize) * view.snapSize : x;
   const pitch = 127 - Math.floor((e.clientY - area.top) / ROW);
   const length = (dx: number) => Math.abs(dx) < 4 ? view.noteLength
-    : Math.max(minLength(), snapped(x + dx / view.rollZoom, view.snapSize) - start);
+    : Math.max(minLength(), Math.min(contentLength(clip), snapped(x + dx / view.rollZoom, view.snapSize)) - start);
 
   const ghost = el('div', { className: 'note selected' });
   place(ghost, { pitch, start, length: view.noteLength, velocity: 100 });
@@ -192,10 +197,9 @@ function barsIn(first: number, length: number) {
 }
 
 // bar numbers match the song, so they line up with the timeline above
-export function rollRuler(clip: Clip, width: number, zoom: number) {
-  const first = clip.start - clip.offset;
+export function rollRuler(width: number, zoom: number, first: number, length: number) {
   const node = el('div', { className: 'roll-ruler', style: `width:${width}px` });
-  for (const beat of barsIn(first, contentLength(clip)))
+  for (const beat of barsIn(first, length))
     node.append(el('span', { textContent: String(barNumber(beat)), style: `left:${(beat - first) * zoom}px` }));
   scrub(node, x => first + x / zoom);
   return node;
@@ -203,20 +207,24 @@ export function rollRuler(clip: Clip, width: number, zoom: number) {
 
 function noteGrid(clip: Clip, width: number) {
   const zoom = view.rollZoom;
-  const line = (every: number, color: string) =>
-    `repeating-linear-gradient(90deg, ${color} 0 1px, transparent 1px ${every * zoom}px)`;
+  const line = (every: number, color: string) =>     // counted from the clip's own beat 0, where notes snap
+    `repeating-linear-gradient(90deg, ${color} ${lead}px ${lead + 1}px, transparent ${lead + 1}px ${lead + every * zoom}px)`;
+  const { origin, length, layered } = rollSpan(clip);
   const grid = el('div', { className: 'grid', style: `width:${width}px;height:${128 * ROW}px` });
-  const first = clip.start - clip.offset;
   const lines = el('div', {
     className: 'grid-lines',
     style: `background-image:${line(1, '#55555a')},${line(view.snapSize, '#37373b')}`,
-  }, ...barsIn(first, contentLength(clip)).map(beat => el('i', { className: 'bar-line', style: `left:${(beat - first) * zoom}px` })));
+  }, ...barsIn(origin, length).map(beat => el('i', { className: 'bar-line', style: `left:${(beat - origin) * zoom}px` })));
+  // shade what's outside the clip you're editing, you can't draw there
+  const shades = !layered ? [] : [[0, lead], [noteX(contentLength(clip)), width]].map(([from, to]) =>
+    el('div', { className: 'outside-clip', style: `left:${from}px;width:${to - from}px` }));
 
   for (let pitch = 127; pitch >= 0; --pitch)
     grid.append(el('div', { className: 'pitch-row' + (isBlack(pitch) ? ' black' : ''), style: `top:${top(pitch)}px` }));
   const playhead = el('div', { id: 'roll-playhead' });
-  playhead.dataset.px = String(zoom);
-  grid.append(lines, ...ghostNotes(clip, top, ROW), ...clip.notes.map(n => noteBox(clip, n)), playhead);
+  Object.assign(playhead.dataset, { px: String(zoom), lead: String(lead) });
+  if (layered) Object.assign(playhead.dataset, { origin: String(origin), length: String(length) });
+  grid.append(lines, ...shades, ...ghostNotes(clip, top, ROW), ...clip.notes.map(n => noteBox(clip, n)), playhead);
 
   grid.oncontextmenu = e => e.preventDefault();
   grid.onpointerdown = e => {
@@ -235,7 +243,7 @@ function velocityLane(clip: Clip, width: number) {
     const bar = el('i', {
       className: view.picked.has(noteKey(note)) ? 'selected' : '',
       title: `${noteName(note.pitch)}  velocity ${note.velocity}`,
-      style: `left:${note.start * view.rollZoom}px;height:${note.velocity / 127 * 100}%`,
+      style: `left:${noteX(note.start)}px;height:${note.velocity / 127 * 100}%`,
     });
     bar.dataset.key = noteKey(note);
     bar.onpointerdown = e => { if (e.button === 0) setVelocity(clip, note, e); };
@@ -251,9 +259,11 @@ export function zoomRoll(factor: number) {
 }
 
 export function pianoRoll(clip: Clip) {
-  const width = contentLength(clip) * view.rollZoom;
+  const { origin, length } = rollSpan(clip);
+  lead = (clip.start - clip.offset - origin) * view.rollZoom;
+  const width = length * view.rollZoom;
   const scroll = el('div', { id: 'roll-scroll' },
-    el('div', { className: 'roll-top' }, el('div', { className: 'roll-corner' }), rollRuler(clip, width, view.rollZoom)),
+    el('div', { className: 'roll-top' }, el('div', { className: 'roll-corner' }), rollRuler(width, view.rollZoom, origin, length)),
     el('div', { className: 'roll-body' }, keyboard(), noteGrid(clip, width)),
     velocityLane(clip, width));
 
