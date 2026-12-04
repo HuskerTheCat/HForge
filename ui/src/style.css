@@ -259,7 +259,10 @@ input[type=text] { background: #36363a; color: var(--text); border: 1px solid va
 .roll-tools .hint { margin: 6px 0 10px; }
 .tool-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .tool-switch button { padding: 5px 8px; }
-.roll-tools .group { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 2px; }
+.roll-tools .group { display: block; background: none; border-radius: 0; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 2px; }
+.roll-tools .group button { background: var(--raised); }
+.roll-tools .row.layer { flex-wrap: nowrap; }
+.layer button:last-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .roll-tools .group:first-of-type { border-top: 0; margin-top: 0; }
 .grid.tool-select { cursor: default; }
 .grid.tool-velocity .note { cursor: ns-resize; }

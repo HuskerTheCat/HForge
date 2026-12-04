@@ -23,14 +23,14 @@ export function layerList(active: Clip) {
   const chips = layerTracks().map(track => {
     const here = clipUnder(track, active);
     const isActive = track.clips.includes(active);
-    const eye = button(view.ghosts.has(track.id) ? '👁' : '·', () => {
+    const eye = button(view.ghosts.has(track.id) ? '◉' : '○', () => {
       if (!view.ghosts.delete(track.id)) view.ghosts.add(track.id);
       redraw();
     }, { disabled: isActive, title: 'Show this track behind the notes' });
     const name = button(track.name, () => switchTo(track, here!),
       { disabled: !here, className: isActive ? 'on' : '', title: here ? 'Edit this track' : 'No clip here' });
     name.style.borderLeft = `5px solid ${track.color}`;
-    return el('div', { className: 'row' }, eye, name);
+    return el('div', { className: 'row layer' }, eye, name);
   });
   return el('section', { className: 'group' }, el('h4', { textContent: 'Layers' }), ...chips);
 }
