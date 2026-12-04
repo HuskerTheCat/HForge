@@ -36,10 +36,9 @@ function reading(name: string, value: number) {
 
 // ---- changing the sound ----
 
-// one change goes to the engine, which says back what the knobs are now. A chord plays so you hear it.
+// one change goes to the engine, which says back what the knobs are now
 function commit(name: string, value: number) {
   send('setSound', { track: state!.track, [name]: value });
-  preview(state!.track, [60, 64, 67]);
 }
 
 // ---- the dials ----
