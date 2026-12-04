@@ -566,7 +566,7 @@ export function timeline() {
     }),
     ...foldersAt(view.song.tracks.length, width),
     ...masterRows(width),
-    el('div', { className: 'line' }, el('div', { className: 'corner' }, addTrack(), addAudio())),
+    el('div', { className: 'line' }, el('div', { className: 'corner' }, addAudio(), addTrack())),
     el('div', { id: 'playhead' }),
   );
   // the wheel pans along the song, Shift+wheel scrolls the tracks, Ctrl+wheel zooms
